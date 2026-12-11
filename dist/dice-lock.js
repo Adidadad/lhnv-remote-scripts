@@ -1,4 +1,4 @@
-// LHNV-REMOTE dice-lock.js 7.8.3
+// LHNV-REMOTE dice-lock.js 7.8.4
 // ═══════════════════════════════════════════════════════════════
 // Khóa Xúc Xắc d100 v4 — Luân Hồi Lạc Viên
 // - Gieo 12 viên/kho (P: Người chơi / N: Trung lập & Thế giới / E: Địch) bằng crypto.getRandomValues
@@ -723,7 +723,7 @@ function computePlayerLockLine() {
             const nGiaiNum = parseViGiaiNum(nGiai);
             const nTierT = parseBioTier(npc['Cường độ sinh học']);
             const isBossOrElite = isBossKey || isBossOrEnemyKug || /Thủ\s*lĩnh|Boss|Tinh\s*anh/i.test(roleText) || (nTierT !== null && nTierT >= 2);
-            hostiles.push({ prio, ord: myOrd, npcName, nGiaiNum, nTierT, nAgi: nEff['Mẫn tiệp'], nSpeed: nEff['Mẫn tiệp'] + nMove, nAgiMod, isBossKey, isBossOrElite });
+            hostiles.push({ prio, ord: myOrd, npcName, nGiaiNum, nTierT, nAgi: nEff['Mẫn tiệp'], nAgiMod, isBossKey, isBossOrElite });
           }
         }
 
@@ -742,7 +742,6 @@ function computePlayerLockLine() {
       const mcGiaiNum = parseViGiaiNum(viGiai);
       const mcTierT = parseBioTier(mc?.['Thông tin cơ bản']?.['Cường độ sinh học']);
       const mcAgi = eff['Mẫn tiệp'];
-      const mcSpeed = eff['Mẫn tiệp'] + totalMove;
       const sumParts = hostiles.slice(0, 5).map((h) => {
         const gDiff = h.nGiaiNum - mcGiaiNum;
         let gStr;
@@ -753,22 +752,21 @@ function computePlayerLockLine() {
         else if (gDiff === -1) gStr = 'Ta +1 Giai (Ta ×1.5/Địch ×0.5, trần Mod ta +40)';
         else gStr = `Ta +${-gDiff} Giai (Áp chế, trần Mod ta +${30 + 10 * (-gDiff)})`;
 
-        const hSpd = h.nSpeed != null ? h.nSpeed : h.nAgi;
         let spdStr;
-        if (hSpd > 0 ? mcSpeed >= hSpd * 1.5 : mcSpeed > 0) spdStr = 'Ta đi trước (+1 liên kích, trần 2 đòn)';
-        else if (mcSpeed > hSpd) spdStr = 'Ta đi trước';
-        else if (mcSpeed > 0 ? hSpd >= mcSpeed * 1.5 : hSpd > 0) spdStr = 'Địch đi trước (+1 liên kích, trần 2 đòn)';
-        else if (hSpd > mcSpeed) spdStr = 'Địch đi trước';
+        if (h.nAgi > 0 ? mcAgi >= h.nAgi * 1.5 : mcAgi > 0) spdStr = 'Ta đi trước (+1 liên kích, trần 2 đòn)';
+        else if (mcAgi > h.nAgi) spdStr = 'Ta đi trước';
+        else if (mcAgi > 0 ? h.nAgi >= mcAgi * 1.5 : h.nAgi > 0) spdStr = 'Địch đi trước (+1 liên kích, trần 2 đòn)';
+        else if (h.nAgi > mcAgi) spdStr = 'Địch đi trước';
         else spdStr = 'Tốc ngang';
 
         let dodgeStr;
-        const speedOverwhelm = h.nAgi <= 5 || (mcSpeed >= hSpd * 2 && mcSpeed >= hSpd + 10);
-        const speedAdvantage = !h.isBossOrElite && hSpd < mcSpeed;
+        const speedOverwhelm = h.nAgi <= 5 || (mcAgi >= h.nAgi * 2 && mcAgi >= h.nAgi + 10);
+        const speedAdvantage = !h.isBossOrElite && h.nAgi < mcAgi;
         if (speedOverwhelm) {
           if (h.isBossOrElite) {
-            dodgeStr = `Địch quá chậm (Tốc ${hSpd} vs ${mcSpeed}) → KHÔNG THỂ NÉ SẠCH (nếu có VK/khiên chỉ roll Đỡ cứng giảm 50% DMG; không thì DC chuẩn 20)`;
+            dodgeStr = `Địch quá chậm (AGI ${h.nAgi} vs ${mcAgi}) → KHÔNG THỂ NÉ SẠCH (nếu có VK/khiên chỉ roll Đỡ cứng giảm 50% DMG; không thì DC chuẩn 20)`;
           } else {
-            dodgeStr = `Địch quá chậm (Tốc ${hSpd} vs ${mcSpeed}) → KHÔNG THỂ NÉ (DC chuẩn 20, chỉ hụt nếu 01–05)`;
+            dodgeStr = `Địch quá chậm (AGI ${h.nAgi} vs ${mcAgi}) → KHÔNG THỂ NÉ (DC chuẩn 20, chỉ hụt nếu 01–05)`;
           }
         } else if (speedAdvantage) {
           const mobDc = clamp(25, 55, 35 + h.nAgiMod);
@@ -776,9 +774,9 @@ function computePlayerLockLine() {
         } else {
           dodgeStr = 'Đối kháng d100';
         }
-        const enemySpeedOverwhelm = mcAgi <= 5 || (hSpd >= mcSpeed * 2 && hSpd >= mcSpeed + 10);
+        const enemySpeedOverwhelm = mcAgi <= 5 || (h.nAgi >= mcAgi * 2 && h.nAgi >= mcAgi + 10);
         if (enemySpeedOverwhelm) {
-          dodgeStr += `·Địch quá nhanh (Tốc ${hSpd} vs ${mcSpeed} → Ta không né tay không nổi, roll Đỡ cứng/Khiên giảm 50% DMG)`;
+          dodgeStr += `·Địch quá nhanh (AGI ${h.nAgi} vs ${mcAgi} → Ta không né tay không nổi, roll Đỡ cứng/Khiên giảm 50% DMG)`;
         }
         const tDiff = (h.nTierT !== null && mcTierT !== null) ? (h.nTierT - mcTierT) : null;
         if (h.isBossKey || (h.nTierT !== null && h.nTierT >= 3)) {
