@@ -1,4 +1,4 @@
-// LHNV-REMOTE block-beautifier.js 7.8.9
+// LHNV-REMOTE block-beautifier.js 7.8.10
 // Làm Đẹp Khối Lạc Viên v1.5 (Đồng bộ phong cách 6 Lạc Viên + Ấn ký đầu khung + Thẻ 3 chọn 1 Cảnh Giới Kỹ Pháp)
 // Tự động biến các khối 【...】 (chữ thuần từ CoT mới hoặc thẻ <div style="border-left:..."> cũ)
 // thành thẻ giao diện trực quan trực tiếp trên DOM của .mes_text.
@@ -320,10 +320,13 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
 
   function formatInlineHtml(text) {
     let html = esc(text);
-    html = html.replace(/🎲\s*\[?([PEN])(\d+)\]?\s*([=:])\s*(\d+)/g, (_, side, idx, sep, val) => {
+    html = html.replace(/🎲\s*(?:\[([PEN])(\d+)\]|([PEN])(\d+))\s*([=:])\s*(?:\[(\d+)\]|(\d+))/g, (_, s1, i1, s2, i2, sep, v1, v2) => {
+      const side = s1 || s2;
+      const idx = i1 || i2;
+      const val = v1 || v2;
       return `<span class="lhnv-die lhnv-die-${side}">🎲${side}${idx} ${sep} ${val}</span>`;
     });
-    html = html.replace(/((?:Mod(?:\s+thuộc\s+tính)?|Kỹ năng|Trang bị|Môi trường|Chính Xác|Bạo Kích)(?:\s*[:：]\s*[+\-−]?\d+|\s*[+\-−]\d+))/gi, (m) => {
+    html = html.replace(/((?:Mod(?:\s+thuộc\s+tính)?|Kỹ năng|Trang bị|Môi trường|Chính Xác|Bạo Kích|Di chuyển)(?:\s*[:：]\s*(?:\[\s*[+\-−×x]?\d+(?:[.,]\d+)?(?:%|×|x)?\s*\]|[+\-−×x]?\d+(?:[.,]\d+)?(?:%|×|x)?)|\s+(?:\[\s*[+\-−×x]\d+(?:[.,]\d+)?(?:%|×|x)?\s*\]|[+\-−×x]\d+(?:[.,]\d+)?(?:%|×|x)?)))/gi, (m) => {
       return `<span class="lhnv-mod">${m}</span>`;
     });
     html = html.replace(/\s*(→|->)\s*/g, ' <span style="color:#7dd3fc;font-weight:700;">→</span> ');
