@@ -1,4 +1,4 @@
-// LHNV-REMOTE block-beautifier.js 7.8.5
+// LHNV-REMOTE block-beautifier.js 7.8.6
 // Làm Đẹp Khối Lạc Viên v1.5 (Đồng bộ phong cách 6 Lạc Viên + Ấn ký đầu khung + Thẻ 3 chọn 1 Cảnh Giới Kỹ Pháp)
 // Tự động biến các khối 【...】 (chữ thuần từ CoT mới hoặc thẻ <div style="border-left:..."> cũ)
 // thành thẻ giao diện trực quan trực tiếp trên DOM của .mes_text.

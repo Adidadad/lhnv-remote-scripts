@@ -1,4 +1,4 @@
-// LHNV-REMOTE lac-an-fab.js 7.8.5
+// LHNV-REMOTE lac-an-fab.js 7.8.6
 // ═══════════════════════════════════════════════════════════════
 // Lạc Ấn · Nút Bảng Trạng Thái Lơ Lửng (Luân Hồi Lạc Viên) v2.5 (Cập nhật nóng 1 chạm)
 // - Khóa giao diện theo Lạc Viên đang chơi: chỉ hiển thị [Lạc Viên hiện tại] hoặc [Mặc định (Lạc Ấn Gốc)]
@@ -2804,7 +2804,7 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape'&&B.close)B.c
         const willOpen = !updPop.classList.contains('open');
         updPop.classList.toggle('open', willOpen);
         updBtn.classList.toggle('open', willOpen);
-        if (willOpen) runHotCheck(!hotStatusState);
+        if (willOpen) runHotCheck(false);
       });
       if (updGoBtn) updGoBtn.addEventListener('click', function () { runHotApply(false); });
       if (updChkBtn) updChkBtn.addEventListener('click', function () { runHotCheck(true); });
@@ -2986,6 +2986,24 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape'&&B.close)B.c
     };
     try { HOST_W.addEventListener('lhnv-park-changed', onOpeningParkChanged); } catch (e) {}
 
+    // ---------- đồng bộ trạng thái cập nhật nóng khi thao tác từ Mở Đầu hoặc nguồn khác ----------
+    const onHotSyncEvent = function (ev) {
+      if (stopped) return;
+      if (ev && ev.type === 'lhnv-hot-status' && ev.detail) {
+        renderHotUpdaterPop(ev.detail);
+      } else if (ev && ev.type === 'lhnv-hot-applied') {
+        runHotCheck(true);
+      }
+    };
+    try {
+      win.addEventListener('lhnv-hot-status', onHotSyncEvent);
+      win.addEventListener('lhnv-hot-applied', onHotSyncEvent);
+      if (HOST_W !== win) {
+        HOST_W.addEventListener('lhnv-hot-status', onHotSyncEvent);
+        HOST_W.addEventListener('lhnv-hot-applied', onHotSyncEvent);
+      }
+    } catch (e) {}
+
     // ---------- sự kiện Tavern Helper / MVU ----------
     const stops = [];
     function bindEv(ev, fn) {
@@ -3035,6 +3053,14 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape'&&B.close)B.c
       if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
       while (stops.length) { try { stops.pop()(); } catch (e) {} }
       try { HOST_W.removeEventListener('lhnv-park-changed', onOpeningParkChanged); } catch (e) {}
+      try {
+        win.removeEventListener('lhnv-hot-status', onHotSyncEvent);
+        win.removeEventListener('lhnv-hot-applied', onHotSyncEvent);
+        if (HOST_W !== win) {
+          HOST_W.removeEventListener('lhnv-hot-status', onHotSyncEvent);
+          HOST_W.removeEventListener('lhnv-hot-applied', onHotSyncEvent);
+        }
+      } catch (e) {}
       try { doc.removeEventListener('keydown', onDocKeydown); } catch (e) {}
       try { win.removeEventListener('resize', onResize); } catch (e) {}
       try { win.removeEventListener('orientationchange', onResize); } catch (e) {}
