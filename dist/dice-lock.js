@@ -1,4 +1,4 @@
-// LHNV-REMOTE dice-lock.js 7.8.7
+// LHNV-REMOTE dice-lock.js 7.8.8
 // ═══════════════════════════════════════════════════════════════
 // Khóa Xúc Xắc d100 v4 — Luân Hồi Lạc Viên
 // - Gieo 12 viên/kho (P: Người chơi / N: Trung lập & Thế giới / E: Địch) bằng crypto.getRandomValues
@@ -512,10 +512,10 @@ function computePlayerLockLine() {
     const mainCritInfo = calcCritStats(5, eff['May mắn'], eff['Mẫn tiệp'], armorAccCrit + mainWeaponCrit);
     const offCritInfo = calcCritStats(5, eff['May mắn'], eff['Mẫn tiệp'], armorAccCrit + offWeaponCrit);
     const critSegment = (!hasMainWeapon && hasOffWeapon)
-      ? `Bạo kích VK Phụ:${offCritInfo.rate}% (≥${offCritInfo.threshold}·×${offCritInfo.mult})`
+      ? `Bạo kích VK Phụ:${offCritInfo.rate}% (≥${offCritInfo.threshold}·nền ×${offCritInfo.mult}, +ST bạo TP/đồ/KN nếu có)`
       : ((hasOffWeapon && (offCritInfo.rate !== mainCritInfo.rate || offCritInfo.mult !== mainCritInfo.mult))
-        ? `Bạo kích VK Chính:${mainCritInfo.rate}% (≥${mainCritInfo.threshold}·×${mainCritInfo.mult}) | VK Phụ:${offCritInfo.rate}% (≥${offCritInfo.threshold}·×${offCritInfo.mult})`
-        : `Bạo kích:${mainCritInfo.rate}% (≥${mainCritInfo.threshold}·×${mainCritInfo.mult})`);
+        ? `Bạo kích VK Chính:${mainCritInfo.rate}% (≥${mainCritInfo.threshold}·nền ×${mainCritInfo.mult}) | VK Phụ:${offCritInfo.rate}% (≥${offCritInfo.threshold}·nền ×${offCritInfo.mult}) (+ST bạo TP/đồ/KN nếu có)`
+        : `Bạo kích:${mainCritInfo.rate}% (≥${mainCritInfo.threshold}·nền ×${mainCritInfo.mult}, +ST bạo TP/đồ/KN nếu có)`);
     const mainAcc = armorAccAcc + mainWeaponAcc;
     const offAcc = armorAccAcc + offWeaponAcc;
     const accSegment = (mainAcc > 0 || offAcc > 0)

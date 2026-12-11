@@ -1,4 +1,4 @@
-// LHNV-REMOTE workshop.js 7.8.7
+// LHNV-REMOTE workshop.js 7.8.8
 // ═══════════════════════════════════════════════════════════════════════════
 // Xưởng Sáng Tạo Lạc Viên · Quản lý gói mở rộng cục bộ & cầu nối Web Workshop
 // Phiên bản: 1.2.1 | Cho: Luân Hồi Lạc Viên
@@ -26,7 +26,7 @@
 
   const LINK_TIMEOUT = 15000;
   const CHECK_EVERY = 20 * 3600 * 1000;
-  const ARM_MS = 1800;
+  const ARM_MS = 900;
   const MAX_PARTS = 1500;
   const SAVE_LIMIT = 50;
   const TALENT_PACK_LIMIT = 300;
@@ -1754,6 +1754,18 @@
       if (parts.some((p) => ['script', 'regex'].includes(p.kind) || (isWbKind(p.kind) && work.wbMode === 'merge')) && !charId) {
         missingCaps.push('Hãy mở thẻ nhân vật Luân Hồi Lạc Viên trước');
       }
+      if (c.worldbook && charId && parts.some((p) => isWbKind(p.kind))) {
+        const primaryList = await getPrimaryEntries();
+        const hasCoreWb = primaryList.length >= 100 && primaryList.some((e) => /\[mvu_plot\]Chuỗi Tư Duy|\[mvu_plot\]Thiết Lập Thế Giới Quan/i.test(String(e?.name || e?.comment || '')));
+        const touchesPrimaryWb = parts.some((p) => isWbKind(p.kind) && (p.op !== 'add' || work.wbMode === 'merge'));
+        if (!hasCoreWb) {
+          if (touchesPrimaryWb) {
+            blockedReasons.push(`Worldbook chính chưa được tải đầy đủ (hiện có ${primaryList.length} mục). Hãy quay lại màn hình Mở Đầu → bấm「Tải Worldbook Chính」rồi mới cài gói này.`);
+          } else {
+            warnings.push(`Lưu ý: Worldbook chính chưa được tải (${primaryList.length} mục) — hãy bấm「Tải Worldbook Chính」ở Mở Đầu trước khi bắt đầu chơi.`);
+          }
+        }
+      }
 
       return {
         work,
@@ -2994,7 +3006,41 @@
       };
     }
 
-    return { hello, preflight, importPack, toggleWork, uninstall, cleanup, batchUninstall, batchInstall, records, resyncCurrentCard };
+    async function repairWork(workId, progress = () => {}) {
+      const state0 = stores.readState();
+      const rec = state0.records.find((r) => r.workId === workId);
+      if (!rec) throw new WorkshopError('Không tìm thấy gói đã cài để sửa.', 'not-found');
+      await resyncCurrentCard({ silent: true });
+      const curIssues = lastAuditMap.get(workId) || [];
+      if (!curIssues.length) {
+        changed(['records']);
+        return { repaired: true, method: 'resync', message: 'Đã tự động đồng bộ lại toàn bộ mục của gói.' };
+      }
+      const site = typeof getSiteUrl === 'function' ? String(getSiteUrl() || '').replace(/\/+$/, '') : '';
+      if (site && typeof tv.win?.fetch === 'function') {
+        try {
+          const res = await tv.win.fetch(`${site}/api/works/${encodeURIComponent(workId)}`, {
+            credentials: 'omit',
+            referrerPolicy: 'no-referrer',
+            cache: 'no-store',
+          });
+          if (res.ok) {
+            const json = await res.json();
+            if (json?.payload) {
+              await importPack(json.payload, { skipConfirm: true, wbModeOverride: rec.createdBook ? 'separate' : 'merge' }, progress);
+              return { repaired: true, method: 'online', message: 'Đã tải lại và khôi phục trọn vẹn gói từ Xưởng trực tuyến.' };
+            }
+          }
+        } catch { /* fallback to message below */ }
+      }
+      return {
+        repaired: false,
+        issues: curIssues,
+        message: 'Gói cài cục bộ thiếu mục gốc — hãy nhập lại file gói hoặc bấm Dọn Dẹp.',
+      };
+    }
+
+    return { hello, preflight, importPack, toggleWork, uninstall, cleanup, batchUninstall, batchInstall, records, resyncCurrentCard, repairWork };
   }
 
   // ── Module 7: Cầu nối Web Bridge (postMessage RPC sẵn sàng Phần 2) ──────
@@ -3190,7 +3236,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .ws-dlg-body{padding:14px 20px;overflow:auto;display:grid;gap:10px}
 .ws-dlg footer{display:flex;justify-content:flex-end;gap:10px;padding:12px 20px;border-top:1px solid var(--rule2)}
 .ws-arm{position:relative;overflow:hidden}
-.ws-arm::after{content:"";position:absolute;left:0;bottom:0;height:2px;width:100%;background:rgba(18,15,8,.55);transform-origin:left;animation:wsArm var(--arm,1800ms) linear both}
+.ws-arm::after{content:"";position:absolute;left:0;bottom:0;height:2px;width:100%;background:rgba(18,15,8,.55);transform-origin:left;animation:wsArm var(--arm,900ms) linear both}
 @keyframes wsArm{from{transform:scaleX(1)}to{transform:scaleX(0)}}
 
 @media (max-width:768px){
@@ -3427,14 +3473,18 @@ button:disabled{opacity:.45;cursor:not-allowed}
       const yes = layer.querySelector('[data-yes]');
       const no = layer.querySelector('[data-no]');
       let armTimer = null;
-      if (spec.requireDelay) {
-        const doneLabel = spec.type === 'batch-import' ? `Xác nhận cài ${(spec.reports || []).length} gói` : 'Xác nhận cài';
-        armTimer = setTimeout(() => {
-          yes.disabled = false;
-          yes.textContent = doneLabel;
-          yes.classList.remove('ws-arm');
-        }, ARM_MS);
-      }
+      const origLabel = yes.textContent;
+      const doneLabel = spec.requireDelay
+        ? (spec.type === 'batch-import' ? `Xác nhận cài ${(spec.reports || []).length} gói` : 'Xác nhận cài')
+        : origLabel;
+      yes.classList.add('ws-arm');
+      yes.style.setProperty('--arm', ARM_MS + 'ms');
+      yes.disabled = true;
+      armTimer = setTimeout(() => {
+        yes.disabled = false;
+        yes.classList.remove('ws-arm');
+        yes.textContent = doneLabel;
+      }, ARM_MS);
       return new Promise((resolve) => {
         const finish = (ok) => {
           if (armTimer) clearTimeout(armTimer);
@@ -3529,6 +3579,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
           }
         }
         if (hasIssue) issueIds.push(r.workId);
+        else if (r.enabled) syncBadge += '<span class="ws-badge ok">✓ Khỏe</span>';
         const isPicked = selectedIds.has(r.workId);
         const wbInfo = r.book ? ` · Sổ: ${esc(r.book)}${r.createdBook ? ' (Sổ phụ)' : ''}` : '';
         const issueNote = issueList.length ? `<p class="ws-muted" style="color:#ff9e93">⚠ ${esc(issueList.slice(0, 3).join(' · '))}${issueList.length > 3 ? ` (+${issueList.length - 3})` : ''}</p>` : '';
@@ -3542,6 +3593,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
             <div class="ws-badges">${stateBadge}${syncBadge}${badges}</div>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            ${hasIssue ? `<button class="ws-btn primary" type="button" data-repair="${esc(r.workId)}" title="Tự kiểm tra & tải khôi phục các mục thiếu/lệch">🔧 Sửa 1 chạm</button>` : ''}
             ${r.toggleable ? `<button class="ws-btn ghost" type="button" data-toggle="${esc(r.workId)}">${r.enabled ? 'Tạm tắt' : 'Bật lại'}</button>` : ''}
             <button class="ws-btn ghost" type="button" data-cleanup="${esc(r.workId)}" data-title="${esc(r.title)}" title="Gỡ cài đặt (bỏ qua mục thiếu) và dọn sạch bản lưu ở Global Var + Local Storage">Dọn Dẹp</button>
             <button class="ws-btn danger" type="button" data-uninstall="${esc(r.workId)}">Gỡ cài đặt</button>
@@ -3991,6 +4043,20 @@ button:disabled{opacity:.45;cursor:not-allowed}
           }
         };
       }
+      for (const b of bodyEl.querySelectorAll('[data-repair]')) {
+        b.onclick = async () => {
+          b.disabled = true;
+          try {
+            const res = await core.repairWork(b.dataset.repair);
+            showNotice(res.repaired ? 'ok' : 'warn', res.message || (res.repaired ? 'Đã khôi phục gói.' : 'Không thể tự sửa gói.'));
+            renderLocal();
+          } catch (err) {
+            showNotice('bad', err?.message || String(err));
+          } finally {
+            b.disabled = false;
+          }
+        };
+      }
       for (const b of bodyEl.querySelectorAll('[data-cleanup]')) {
         b.onclick = async () => {
           try {
@@ -4237,6 +4303,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
           batchUninstall: (p, progress) => core.batchUninstall(p, {}, progress),
           batchInstall: (p, progress) => core.batchInstall(p, {}, progress),
           resync: () => core.resyncCurrentCard(),
+          repair: (p, progress) => core.repairWork(p?.workId ?? p, progress),
           pendingSave: () => {
             const out = pendingSave;
             pendingSave = null;
@@ -4303,6 +4370,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 
     checkTimer = setTimeout(() => { checkUpdates().catch(() => {}); }, 5000);
     setTimeout(() => { core.resyncCurrentCard({ silent: true }).catch(() => {}); }, 900);
+    const onWbUpdated = () => { core.resyncCurrentCard({ silent: true }).catch(() => {}); };
+    try { tv.win.addEventListener?.('lhnv-wb-updated', onWbUpdated); eventStops.push(() => tv.win.removeEventListener?.('lhnv-wb-updated', onWbUpdated)); } catch { /* ignore */ }
 
     const publicApi = Object.freeze({
       version: ENTRY_VERSION,
@@ -4314,6 +4383,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
       },
       records: () => core.records(),
       resyncCurrentCard: (opts) => core.resyncCurrentCard(opts),
+      repairWork: (workId, progress) => core.repairWork(workId, progress),
       preflight: (raw, opts) => core.preflight(raw, opts),
       importPack: (raw, opts, progress) => core.importPack(raw, opts, progress),
       toggleWork: (workId, en) => core.toggleWork(workId, en),
