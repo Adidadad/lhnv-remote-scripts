@@ -1,4 +1,4 @@
-// LHNV-REMOTE dice-lock.js 7.8.2
+// LHNV-REMOTE dice-lock.js 7.8.3
 // ═══════════════════════════════════════════════════════════════
 // Khóa Xúc Xắc d100 v4 — Luân Hồi Lạc Viên
 // - Gieo 12 viên/kho (P: Người chơi / N: Trung lập & Thế giới / E: Địch) bằng crypto.getRandomValues
@@ -453,12 +453,21 @@ function computePlayerLockLine() {
       const atk = Number(it['Sức tấn công']);
       return (!!nm && !/^(?:trống|không|none|chưa trang bị|-)$/i.test(nm)) || cVal > 0 || (Number.isFinite(atk) && atk > 0);
     };
+    const calcCritStats = (baseBase, lukVal, agiVal, equipCrit) => {
+      const statCrit = Math.min(35, Math.floor((Number(lukVal) || 0) / 2) + Math.floor((Number(agiVal) || 0) / 5));
+      const rawRate = Math.max(1, Math.round(baseBase + statCrit + (Number(equipCrit) || 0)));
+      const rate = Math.min(75, rawRate);
+      const excess = Math.max(0, rawRate - 75);
+      const mult = Math.min(2.0, Number((1.5 + Math.floor(excess / 5) * 0.05).toFixed(2)));
+      return { rate, threshold: 101 - rate, mult };
+    };
     let armorAccCrit = 0;
     let mainWeaponCrit = 0;
     let offWeaponCrit = 0;
     let armorAccAcc = 0;
     let mainWeaponAcc = 0;
     let offWeaponAcc = 0;
+    let totalMove = 0;
     let hasMainWeapon = false;
     let hasOffWeapon = false;
     const equip = mc['Trang bị'];
@@ -470,6 +479,8 @@ function computePlayerLockLine() {
         const critVal = (Number.isFinite(c) && c > 0) ? c : 0;
         const a = Number(item['Chính xác']);
         const accVal = (Number.isFinite(a) && a > 0) ? Math.round(a) : 0;
+        const mv = Number(item['Di chuyển']);
+        if (Number.isFinite(mv) && mv > 0) totalMove += Math.round(mv);
         if (slot === 'Vũ khí chính') {
           mainWeaponCrit = critVal;
           mainWeaponAcc = accVal;
@@ -498,16 +509,13 @@ function computePlayerLockLine() {
       return `${STAT_SHORT[k]}:${fmtSigned(m)}`;
     });
 
-    const baseCrit = 5 + Math.floor(eff['May mắn'] / 2) + Math.floor(eff['Mẫn tiệp'] / 5) + armorAccCrit;
-    const mainCritRate = clamp(1, 100, baseCrit + mainWeaponCrit);
-    const mainCritThreshold = 101 - mainCritRate;
-    const offCritRate = clamp(1, 100, baseCrit + offWeaponCrit);
-    const offCritThreshold = 101 - offCritRate;
+    const mainCritInfo = calcCritStats(5, eff['May mắn'], eff['Mẫn tiệp'], armorAccCrit + mainWeaponCrit);
+    const offCritInfo = calcCritStats(5, eff['May mắn'], eff['Mẫn tiệp'], armorAccCrit + offWeaponCrit);
     const critSegment = (!hasMainWeapon && hasOffWeapon)
-      ? `Bạo kích VK Phụ:${offCritRate}% (≥${offCritThreshold})`
-      : ((hasOffWeapon && offCritRate !== mainCritRate)
-        ? `Bạo kích VK Chính:${mainCritRate}% (≥${mainCritThreshold}) | VK Phụ:${offCritRate}% (≥${offCritThreshold})`
-        : `Bạo kích:${mainCritRate}% (≥${mainCritThreshold})`);
+      ? `Bạo kích VK Phụ:${offCritInfo.rate}% (≥${offCritInfo.threshold}·×${offCritInfo.mult})`
+      : ((hasOffWeapon && (offCritInfo.rate !== mainCritInfo.rate || offCritInfo.mult !== mainCritInfo.mult))
+        ? `Bạo kích VK Chính:${mainCritInfo.rate}% (≥${mainCritInfo.threshold}·×${mainCritInfo.mult}) | VK Phụ:${offCritInfo.rate}% (≥${offCritInfo.threshold}·×${offCritInfo.mult})`
+        : `Bạo kích:${mainCritInfo.rate}% (≥${mainCritInfo.threshold}·×${mainCritInfo.mult})`);
     const mainAcc = armorAccAcc + mainWeaponAcc;
     const offAcc = armorAccAcc + offWeaponAcc;
     const accSegment = (mainAcc > 0 || offAcc > 0)
@@ -517,10 +525,12 @@ function computePlayerLockLine() {
           ? ` | Chính xác VK Chính:+${mainAcc}/VKP:+${offAcc}`
           : ` | Chính xác:+${mainAcc}`))
       : '';
+    const moveMod = Math.min(10, Math.floor(totalMove / 2));
+    const moveSegment = totalMove > 0 ? ` | Di chuyển:+${totalMove}(Né/Chạy:+${moveMod})` : '';
     const lukVal = Number(eff['May mắn']) || 0;
     lastComputedPlayerLuck = lukVal;
     const flashLabel = lukVal < 0 ? '0% (Nguyền)' : lukVal <= 4 ? '1% (≥100)' : lukVal <= 10 ? '10% (≥91)' : lukVal <= 25 ? '25% (≥76)' : lukVal <= 50 ? '45% (≥56)' : lukVal <= 149 ? '75% (≥26)' : '100%';
-    let out = `[Mod ĐÃ KHÓA từ Bảng Lạc Ấn — AI CẤM tự đổi] ${modParts.join(' | ')} | ${critSegment}${accSegment} | LUK:${lukVal} (Chớp rương ${flashLabel}) | Trần Mod tổng: ±30 cùng Giai (+10 trần mỗi bậc hơn Giai)`;
+    let out = `[Mod ĐÃ KHÓA từ Bảng Lạc Ấn — AI CẤM tự đổi] ${modParts.join(' | ')} | ${critSegment}${accSegment}${moveSegment} | LUK:${lukVal} (Chớp rương ${flashLabel}) | Trần Mod tổng: ±30 cùng Giai (+10 trần mỗi bậc hơn Giai)`;
     if (Number.isFinite(PLAYER_ROLL_PENALTY) && PLAYER_ROLL_PENALTY !== 0) {
       out += `\n[Chế Độ Độ Khó] Mọi kết quả Roll phe Người chơi / Đồng minh (kho P) áp dụng điều chỉnh ${fmtSigned(PLAYER_ROLL_PENALTY)} (đã đồng bộ Trọng tài).`;
     }
@@ -650,6 +660,7 @@ function computePlayerLockLine() {
           }
           let nArmCrit = 0, nMainCrit = 0, nOffCrit = 0;
           let nArmAcc = 0, nMainAcc = 0, nOffAcc = 0;
+          let nMove = 0;
           let nHasMain = false, nHasOff = false;
           const nEq = npc['Trang bị'];
           if (nEq && typeof nEq === 'object') {
@@ -660,6 +671,8 @@ function computePlayerLockLine() {
               const cVal = (Number.isFinite(cv) && cv > 0) ? cv : 0;
               const av = Number(item['Chính xác']);
               const aVal = (Number.isFinite(av) && av > 0) ? Math.round(av) : 0;
+              const nmv = Number(item['Di chuyển']);
+              if (Number.isFinite(nmv) && nmv > 0) nMove += Math.round(nmv);
               if (slot === 'Vũ khí chính') {
                 nMainCrit = cVal;
                 nMainAcc = aVal;
@@ -681,13 +694,12 @@ function computePlayerLockLine() {
           const nParts = FIVE_STATS.map((k) => `${STAT_SHORT[k]}:${fmtSigned(clamp(-20, 30, Math.round((nEff[k] - nBaseline) * 2)))}`);
           const isBossOrEnemyKug = isBossKey || (side === 'E' && (/Khế Ước Giả/i.test(loai) || /T([3-9]|1[0-3])\b/.test(String(npc['Cường độ sinh học'] || ''))));
           const nCritBase = isBossOrEnemyKug ? 10 : 5;
-          const nCritCommon = nCritBase + Math.floor(nEff['May mắn'] / 2) + Math.floor(nEff['Mẫn tiệp'] / 5) + nArmCrit;
-          const nActiveCrit = (!nHasMain && nHasOff) ? nOffCrit : nMainCrit;
-          const nCrit = clamp(1, 100, nCritCommon + nActiveCrit);
-          const nOffTotal = clamp(1, 100, nCritCommon + nOffCrit);
-          const nCritStr = (nHasMain && nHasOff && nOffCrit !== nMainCrit)
-            ? `Crit:${nCrit}%(≥${101 - nCrit})/VKP:${nOffTotal}%(≥${101 - nOffTotal})`
-            : `Crit:${nCrit}%(≥${101 - nCrit})`;
+          const nActiveCritEq = (!nHasMain && nHasOff) ? nOffCrit : nMainCrit;
+          const nMainCritInfo = calcCritStats(nCritBase, nEff['May mắn'], nEff['Mẫn tiệp'], nArmCrit + nActiveCritEq);
+          const nOffCritInfo = calcCritStats(nCritBase, nEff['May mắn'], nEff['Mẫn tiệp'], nArmCrit + nOffCrit);
+          const nCritStr = (nHasMain && nHasOff && (nOffCritInfo.rate !== nMainCritInfo.rate || nOffCritInfo.mult !== nMainCritInfo.mult))
+            ? `Crit:${nMainCritInfo.rate}%(≥${nMainCritInfo.threshold}·×${nMainCritInfo.mult})/VKP:${nOffCritInfo.rate}%(≥${nOffCritInfo.threshold}·×${nOffCritInfo.mult})`
+            : `Crit:${nMainCritInfo.rate}%(≥${nMainCritInfo.threshold}·×${nMainCritInfo.mult})`;
           const nBarriers = collectBarrierTags(npc['Buff đặc tính']);
           const nMainTotalAcc = nArmAcc + nMainAcc;
           const nOffTotalAcc = nArmAcc + nOffAcc;
@@ -698,7 +710,9 @@ function computePlayerLockLine() {
                 ? ` | Acc:+${nMainTotalAcc}/VKP:+${nOffTotalAcc}`
                 : ` | Acc:+${nMainTotalAcc}`))
             : '';
-          let seg = `${npcName} (${nGiai}·kho ${side}): ${nParts.join(' ')} | ${nCritStr}${nAccStr}`;
+          const nMoveMod = Math.min(10, Math.floor(nMove / 2));
+          const nMoveStr = nMove > 0 ? ` | Move:+${nMove}(+${nMoveMod})` : '';
+          let seg = `${npcName} (${nGiai}·kho ${side}): ${nParts.join(' ')} | ${nCritStr}${nAccStr}${nMoveStr}`;
           if (realTags.length) seg += ` | ★Chân thực:${realTags.join(',')}`;
           if (nBarriers.length) seg += ` | 💎BC:${nBarriers.slice(0, 4).join(',')}`;
           const prio = isBossKey ? 0 : (side === 'E' ? 1 : (isFollower ? 2 : (side === 'P' ? 3 : 4)));
@@ -709,7 +723,7 @@ function computePlayerLockLine() {
             const nGiaiNum = parseViGiaiNum(nGiai);
             const nTierT = parseBioTier(npc['Cường độ sinh học']);
             const isBossOrElite = isBossKey || isBossOrEnemyKug || /Thủ\s*lĩnh|Boss|Tinh\s*anh/i.test(roleText) || (nTierT !== null && nTierT >= 2);
-            hostiles.push({ prio, ord: myOrd, npcName, nGiaiNum, nTierT, nAgi: nEff['Mẫn tiệp'], nAgiMod, isBossKey, isBossOrElite });
+            hostiles.push({ prio, ord: myOrd, npcName, nGiaiNum, nTierT, nAgi: nEff['Mẫn tiệp'], nSpeed: nEff['Mẫn tiệp'] + nMove, nAgiMod, isBossKey, isBossOrElite });
           }
         }
 
@@ -728,6 +742,7 @@ function computePlayerLockLine() {
       const mcGiaiNum = parseViGiaiNum(viGiai);
       const mcTierT = parseBioTier(mc?.['Thông tin cơ bản']?.['Cường độ sinh học']);
       const mcAgi = eff['Mẫn tiệp'];
+      const mcSpeed = eff['Mẫn tiệp'] + totalMove;
       const sumParts = hostiles.slice(0, 5).map((h) => {
         const gDiff = h.nGiaiNum - mcGiaiNum;
         let gStr;
@@ -738,21 +753,22 @@ function computePlayerLockLine() {
         else if (gDiff === -1) gStr = 'Ta +1 Giai (Ta ×1.5/Địch ×0.5, trần Mod ta +40)';
         else gStr = `Ta +${-gDiff} Giai (Áp chế, trần Mod ta +${30 + 10 * (-gDiff)})`;
 
+        const hSpd = h.nSpeed != null ? h.nSpeed : h.nAgi;
         let spdStr;
-        if (h.nAgi > 0 ? mcAgi >= h.nAgi * 1.5 : mcAgi > 0) spdStr = 'Ta đi trước (+1 liên kích, trần 2 đòn)';
-        else if (mcAgi > h.nAgi) spdStr = 'Ta đi trước';
-        else if (mcAgi > 0 ? h.nAgi >= mcAgi * 1.5 : h.nAgi > 0) spdStr = 'Địch đi trước (+1 liên kích, trần 2 đòn)';
-        else if (h.nAgi > mcAgi) spdStr = 'Địch đi trước';
+        if (hSpd > 0 ? mcSpeed >= hSpd * 1.5 : mcSpeed > 0) spdStr = 'Ta đi trước (+1 liên kích, trần 2 đòn)';
+        else if (mcSpeed > hSpd) spdStr = 'Ta đi trước';
+        else if (mcSpeed > 0 ? hSpd >= mcSpeed * 1.5 : hSpd > 0) spdStr = 'Địch đi trước (+1 liên kích, trần 2 đòn)';
+        else if (hSpd > mcSpeed) spdStr = 'Địch đi trước';
         else spdStr = 'Tốc ngang';
 
         let dodgeStr;
-        const speedOverwhelm = h.nAgi <= 5 || (mcAgi >= h.nAgi * 2 && mcAgi >= h.nAgi + 10);
-        const speedAdvantage = !h.isBossOrElite && h.nAgi < mcAgi;
+        const speedOverwhelm = h.nAgi <= 5 || (mcSpeed >= hSpd * 2 && mcSpeed >= hSpd + 10);
+        const speedAdvantage = !h.isBossOrElite && hSpd < mcSpeed;
         if (speedOverwhelm) {
           if (h.isBossOrElite) {
-            dodgeStr = `Địch quá chậm (AGI ${h.nAgi} vs ${mcAgi}) → KHÔNG THỂ NÉ SẠCH (nếu có VK/khiên chỉ roll Đỡ cứng giảm 50% DMG; không thì DC chuẩn 20)`;
+            dodgeStr = `Địch quá chậm (Tốc ${hSpd} vs ${mcSpeed}) → KHÔNG THỂ NÉ SẠCH (nếu có VK/khiên chỉ roll Đỡ cứng giảm 50% DMG; không thì DC chuẩn 20)`;
           } else {
-            dodgeStr = `Địch quá chậm (AGI ${h.nAgi} vs ${mcAgi}) → KHÔNG THỂ NÉ (DC chuẩn 20, chỉ hụt nếu 01–05)`;
+            dodgeStr = `Địch quá chậm (Tốc ${hSpd} vs ${mcSpeed}) → KHÔNG THỂ NÉ (DC chuẩn 20, chỉ hụt nếu 01–05)`;
           }
         } else if (speedAdvantage) {
           const mobDc = clamp(25, 55, 35 + h.nAgiMod);
@@ -760,9 +776,9 @@ function computePlayerLockLine() {
         } else {
           dodgeStr = 'Đối kháng d100';
         }
-        const enemySpeedOverwhelm = mcAgi <= 5 || (h.nAgi >= mcAgi * 2 && h.nAgi >= mcAgi + 10);
+        const enemySpeedOverwhelm = mcAgi <= 5 || (hSpd >= mcSpeed * 2 && hSpd >= mcSpeed + 10);
         if (enemySpeedOverwhelm) {
-          dodgeStr += `·Địch quá nhanh (AGI ${h.nAgi} vs ${mcAgi} → Ta không né tay không nổi, roll Đỡ cứng/Khiên giảm 50% DMG)`;
+          dodgeStr += `·Địch quá nhanh (Tốc ${hSpd} vs ${mcSpeed} → Ta không né tay không nổi, roll Đỡ cứng/Khiên giảm 50% DMG)`;
         }
         const tDiff = (h.nTierT !== null && mcTierT !== null) ? (h.nTierT - mcTierT) : null;
         if (h.isBossKey || (h.nTierT !== null && h.nTierT >= 3)) {
