@@ -3,16 +3,16 @@
 Kho Script & Worldbook phân phối qua CDN cho thẻ **Luân Hồi Lạc Viên ZOD**.
 
 ## Quy trình phát hành bản cập nhật mới
-1. Sửa card nguồn `Luân Hồi Lạc Viên Zod v7.8.json` (hoặc file nguồn mới nhất) rồi chạy từ thư mục gốc dự án:
+1. Sửa card nguồn `source/lhnv_master.json` rồi chạy từ thư mục gốc dự án:
    ```bash
-   node build_remote_release.js 7.8.6 --notes "Mô tả thay đổi 1|Mô tả thay đổi 2"
+   node build_remote_release.js 7.8.7 --notes "Mô tả thay đổi 1|Mô tả thay đổi 2"
    ```
-2. Đẩy toàn bộ thư mục `remote_repo/` kèm tag `7.8.6` lên GitHub:
+2. Đẩy toàn bộ thư mục `remote_repo/` kèm tag `7.8.7` lên GitHub:
    ```bash
    cd remote_repo
    git add -A
-   git commit -m "Release v7.8.6"
-   git tag 7.8.6
+   git commit -m "Release v7.8.7"
+   git tag 7.8.7
    git push origin main --tags
    ```
 3. Người chơi mở SillyTavern chỉ cần **F5 trình duyệt** hoặc bấm **🔄 Cập nhật nóng 1 chạm** ngay trong Mở Đầu / Nút Bảng Lạc Ấn (Worldbook tự merge thông minh 3 chiều, giữ nguyên 100% các mục người chơi tự sửa và các gói Workshop đã cài).
