@@ -1,0 +1,1308 @@
+// LHNV-REMOTE block-beautifier.js 7.8.0
+// Làm Đẹp Khối Lạc Viên v1.5 (Đồng bộ phong cách 6 Lạc Viên + Ấn ký đầu khung + Thẻ 3 chọn 1 Cảnh Giới Kỹ Pháp)
+// Tự động biến các khối 【...】 (chữ thuần từ CoT mới hoặc thẻ <div style="border-left:..."> cũ)
+// thành thẻ giao diện trực quan trực tiếp trên DOM của .mes_text.
+// Không dùng iframe, không sửa dữ liệu tin nhắn gốc nên Khóa Xúc Xắc d100 và MVU đọc bình thường.
+(function () {
+  'use strict';
+
+  const SELF_W = typeof window !== 'undefined' ? window : globalThis;
+  const HOST_W = (() => {
+    try {
+      if (SELF_W.parent && SELF_W.parent !== SELF_W && SELF_W.parent.document) {
+        return SELF_W.parent;
+      }
+    } catch {}
+    return SELF_W;
+  })();
+  const D = HOST_W.document || (typeof document !== 'undefined' ? document : null);
+  if (!D) return;
+
+  try { HOST_W.__lhnvBeautifierStop?.(); } catch {}
+  try { SELF_W.__lhnvBeautifierStop?.(); } catch {}
+
+  const STYLE_ID = 'lhnv-block-beautifier-css';
+  const BLOCK_HEAD_RE = /^【([^】\n]+)】(.*)$/;
+
+  const MODULE_META = [
+    { re: /Khối kết toán thời gian/i, kind: 'time', icon: '⏱', color: '#00f2ff', label: 'Kết toán thời gian' },
+    { re: /Nhật ký hành động/i, kind: 'action', icon: '⚔️', color: '#ff4d5e', label: 'Nhật ký hành động' },
+    { re: /Thông tin khai chiến/i, kind: 'combat_init', icon: '🛡️', color: '#ff5252', label: 'Thông tin khai chiến' },
+    { re: /Khối chiến đấu/i, kind: 'combat_wrap', icon: '⚔️', color: '#ff5252', label: 'Khối chiến đấu' },
+    { re: /Khối phán định/i, kind: 'roll', icon: '🎲', color: '#ff9f1a', label: 'Phán định' },
+    { re: /Thưởng Bích Chướng/i, kind: 'bich', icon: '💎', color: '#ffd700', label: 'Thưởng Bích Chướng Thuộc Tính' },
+    { re: /Thưởng Cảnh Giới Kỹ Pháp|Đột Phá Cảnh Giới Kỹ Pháp|Chọn Đặc Tính Kỹ Pháp/i, kind: 'skill_realm', icon: '⚔️', color: '#38bdf8', label: 'Thưởng Cảnh Giới Kỹ Pháp' },
+    { re: /Mở rương báu/i, kind: 'chest', icon: '🎁', color: '#2ee59d', label: 'Mở rương báu' },
+    { re: /Thay thế trang bị/i, kind: 'equip', icon: '🛡️', color: '#2ee59d', label: 'Thay thế trang bị' },
+    { re: /Tương tác vật phẩm/i, kind: 'item', icon: '🎒', color: '#2ee59d', label: 'Tương tác vật phẩm' },
+    { re: /Hệ thống trinh trắc|Thẻ thông tin nhân vật/i, kind: 'npc', icon: '👁️', color: '#c06cff', label: 'Thông tin nhân vật' },
+    { re: /Nhân vật lên sân khấu/i, kind: 'stage_in', icon: '🎭', color: '#c06cff', label: 'Lên sân khấu' },
+    { re: /Nhân vật rời sân khấu/i, kind: 'stage_out', icon: '💨', color: '#9aa4b8', label: 'Rời sân khấu' },
+    { re: /Xúc tiến nhiệm vụ/i, kind: 'quest', icon: '📜', color: '#ffd147', label: 'Xúc tiến nhiệm vụ' },
+    { re: /Kết toán hạ gục/i, kind: 'kill', icon: '💀', color: '#ff6b6b', label: 'Kết toán hạ gục' },
+    { re: /Kết toán trưởng thành|Kiểm định trưởng thành|Đột phá cường độ sinh học/i, kind: 'growth', icon: '🌟', color: '#ffd700', label: 'Trưởng thành' },
+    { re: /Nhậm chức nghề nghiệp|Thức tỉnh nghề nghiệp/i, kind: 'prof', icon: '⚒️', color: '#f39c12', label: 'Nghề nghiệp' },
+    { re: /Huyết mạch|Biến dị huyết mạch|Thức tỉnh huyết mạch/i, kind: 'blood', icon: '🩸', color: '#e63946', label: 'Huyết thống' },
+    { re: /Cửa sổ khắc chế/i, kind: 'counter', icon: '⚡', color: '#ff7b54', label: 'Cửa sổ khắc chế' },
+    { re: /Cảnh báo khẩn|Cảnh báo hệ thống/i, kind: 'alert', icon: '🚨', color: '#ff4444', label: 'Cảnh báo khẩn' },
+    { re: /Lời nhắc hệ thống|Chu Kỳ Nghỉ Ngơi|Truyền Tống Hoàn Tất|Thông Tin Thế Giới/i, kind: 'sys', icon: '💠', color: '#38bdf8', label: 'Hệ thống Lạc Viên' },
+  ];
+
+  const CSS_TEXT = `
+.mes_text .lhnv-time-bar{
+  display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;
+  margin:8px 0 12px;padding:8px 12px;border-radius:8px;
+  background:linear-gradient(90deg,rgba(0,242,255,.10),rgba(14,18,28,.94) 55%);
+  border:1px solid rgba(0,242,255,.32);border-left:4px solid #00f2ff;
+  color:#dce7f3;font-size:13px;line-height:1.45;box-shadow:0 3px 12px rgba(0,0,0,.28);
+}
+.mes_text .lhnv-time-pill{
+  display:inline-flex;align-items:center;flex-wrap:wrap;gap:5px;padding:2px 9px;border-radius:12px;
+  max-width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;word-break:break-word;
+  background:rgba(0,242,255,.14);border:1px solid rgba(0,242,255,.35);
+  color:#7ef8ff;font-weight:700;font-size:12px;
+}
+.mes_text .lhnv-time-seg{color:#cbd5e1;font-size:12.5px;}
+.mes_text .lhnv-time-urgent{
+  padding:2px 8px;border-radius:6px;background:rgba(255,68,68,.18);
+  border:1px solid rgba(255,68,68,.5);color:#ff9494;font-weight:700;font-size:12px;
+}
+
+.mes_text .lhnv-card{
+  --lhnv-acc:#38bdf8;
+  margin:10px 0;border-radius:10px;overflow:hidden;
+  background:linear-gradient(180deg,#141824 0%,#0d1018 100%);
+  border:1px solid rgba(255,255,255,.10);border-left:4px solid var(--lhnv-acc);
+  color:#e2e8f0;font-size:13.5px;line-height:1.55;
+  box-shadow:0 6px 20px rgba(0,0,0,.38);
+}
+.mes_text .lhnv-card-head{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;
+  padding:9px 13px;
+  background:linear-gradient(90deg,rgba(255,255,255,.045),rgba(255,255,255,.01));
+  border-bottom:1px solid rgba(255,255,255,.08);
+}
+.mes_text .lhnv-card-title{
+  display:flex;flex-wrap:wrap;align-items:center;gap:7px;font-weight:700;font-size:14px;
+  color:var(--lhnv-acc);letter-spacing:.2px;min-width:0;margin-right:auto;
+}
+.mes_text .lhnv-card-sub{font-size:12px;color:#94a3b8;font-weight:500;overflow-wrap:anywhere;}
+.mes_text .lhnv-card-body{padding:10px 13px;display:flex;flex-direction:column;gap:8px;min-width:0;}
+.mes_text .lhnv-pill-group{
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;max-width:100%;
+}
+
+.mes_text .lhnv-pill{
+  display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;padding:2px 9px;border-radius:12px;
+  max-width:100%;box-sizing:border-box;text-align:left;
+  font-size:11.5px;font-weight:700;line-height:1.35;
+  white-space:normal;overflow-wrap:anywhere;word-break:break-word;
+  background:rgba(148,163,184,.14);border:1px solid rgba(148,163,184,.3);color:#e2e8f0;
+}
+.mes_text .lhnv-pill-dmg{background:rgba(255,77,94,.16);border-color:rgba(255,77,94,.48);color:#ff9aa4;}
+.mes_text .lhnv-pill-crit{background:rgba(255,215,0,.18);border-color:rgba(255,215,0,.58);color:#ffe45e;box-shadow:0 0 10px rgba(255,215,0,.18);}
+.mes_text .lhnv-pill-ok{background:rgba(46,229,157,.15);border-color:rgba(46,229,157,.45);color:#6ef7be;}
+.mes_text .lhnv-pill-bad{background:rgba(255,77,94,.15);border-color:rgba(255,77,94,.45);color:#ff8f9b;}
+.mes_text .lhnv-pill-warn{background:rgba(255,159,26,.16);border-color:rgba(255,159,26,.45);color:#ffc069;}
+
+.mes_text .lhnv-kv{
+  display:grid;grid-template-columns:minmax(95px,auto) minmax(0,1fr);gap:4px 10px;
+  padding:5px 8px;border-radius:6px;background:rgba(0,0,0,.22);
+  border:1px solid rgba(255,255,255,.04);font-size:13px;
+}
+.mes_text .lhnv-k{color:#94a3b8;font-weight:600;}
+.mes_text .lhnv-v{color:#e2e8f0;word-break:break-word;}
+.mes_text .lhnv-subhead{
+  display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 8px;
+  margin-top:4px;padding:5px 9px;border-radius:6px;
+  background:rgba(255,255,255,.04);border-left:3px solid var(--lhnv-acc);
+  font-size:12.5px;font-weight:700;color:var(--lhnv-acc);letter-spacing:.2px;
+}
+.mes_text .lhnv-subhead-val{color:#f1f5f9;font-weight:600;}
+
+.mes_text .lhnv-use-box{
+  padding:7px 10px;border-radius:7px;background:rgba(255,255,255,.03);
+  border:1px solid rgba(255,255,255,.07);font-size:13px;min-width:0;overflow-wrap:anywhere;word-break:break-word;
+}
+.mes_text .lhnv-use-lbl{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#94a3b8;margin-bottom:2px;}
+
+.mes_text .lhnv-bars{display:flex;flex-direction:column;gap:6px;}
+.mes_text .lhnv-bar-row{display:grid;grid-template-columns:minmax(105px,155px) minmax(0,1fr) auto;align-items:center;gap:8px;font-size:12px;}
+.mes_text .lhnv-bar-name{color:#cbd5e1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.mes_text .lhnv-bar-track{position:relative;height:9px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;border:1px solid rgba(255,255,255,.07);}
+.mes_text .lhnv-bar-fill{position:absolute;left:0;top:0;bottom:0;border-radius:999px;transition:width .25s ease;}
+.mes_text .lhnv-bar-hp .lhnv-bar-fill{background:linear-gradient(90deg,#ef4444,#f87171);}
+.mes_text .lhnv-bar-ep .lhnv-bar-fill{background:linear-gradient(90deg,#0284c7,#38bdf8);}
+.mes_text .lhnv-bar-ammo .lhnv-bar-fill{background:linear-gradient(90deg,#059669,#34d399);}
+.mes_text .lhnv-bar-loss{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(45deg,rgba(255,255,255,.22),rgba(255,255,255,.22) 3px,rgba(0,0,0,.15) 3px,rgba(0,0,0,.15) 6px);}
+.mes_text .lhnv-bar-val{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:#cbd5e1;white-space:nowrap;}
+
+.mes_text .lhnv-callout{padding:7px 10px;border-radius:7px;font-size:13px;border:1px solid rgba(255,255,255,.08);background:rgba(0,0,0,.26);min-width:0;overflow-wrap:anywhere;word-break:break-word;}
+.mes_text .lhnv-callout-hit{border-color:rgba(46,229,157,.32);background:rgba(46,229,157,.07);}
+.mes_text .lhnv-callout-miss{border-color:rgba(255,77,94,.35);background:rgba(255,77,94,.08);}
+.mes_text .lhnv-callout-state{border-color:rgba(255,209,71,.32);background:rgba(255,209,71,.07);color:#fde68a;}
+
+.mes_text .lhnv-fold{
+  border-radius:8px;background:rgba(0,0,0,.32);border:1px solid rgba(255,255,255,.09);overflow:hidden;
+}
+.mes_text .lhnv-fold>summary{
+  cursor:pointer;list-style:none;padding:7px 10px;font-size:12.5px;font-weight:600;
+  color:#cbd5e1;display:flex;align-items:center;justify-content:space-between;gap:8px;user-select:none;
+}
+.mes_text .lhnv-fold>summary::-webkit-details-marker{display:none;}
+.mes_text .lhnv-fold>summary:hover{background:rgba(255,255,255,.04);color:#fff;}
+.mes_text .lhnv-fold>summary::after{content:"▸ Mở";font-size:11.5px;color:#94a3b8;}
+.mes_text .lhnv-fold[open]>summary::after{content:"▾ Thu gọn";}
+.mes_text .lhnv-fold-body{padding:8px 10px 10px;border-top:1px dashed rgba(255,255,255,.10);display:flex;flex-direction:column;gap:6px;font-size:12.5px;}
+
+.mes_text .lhnv-die{
+  display:inline-flex;align-items:center;gap:3px;padding:1px 7px;border-radius:6px;
+  font-family:ui-monospace,Consolas,monospace;font-weight:700;font-size:12px;vertical-align:baseline;
+}
+.mes_text .lhnv-die-P{background:rgba(255,209,71,.16);border:1px solid rgba(255,209,71,.48);color:#ffe074;}
+.mes_text .lhnv-die-N{background:rgba(56,189,248,.16);border:1px solid rgba(56,189,248,.48);color:#7dd3fc;}
+.mes_text .lhnv-die-E{background:rgba(255,77,94,.16);border:1px solid rgba(255,77,94,.48);color:#ff9aa4;}
+.mes_text .lhnv-mod{
+  display:inline-block;padding:1px 6px;border-radius:5px;font-size:11.5px;font-weight:600;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:#cbd5e1;
+}
+
+.mes_text .lhnv-bich-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:4px;}
+.mes_text .lhnv-bich-grid-3{grid-template-columns:repeat(3,minmax(0,1fr));}
+.mes_text .lhnv-card[data-kind="skill_realm"] .lhnv-bich-opt{background:linear-gradient(180deg,rgba(56,189,248,.09),rgba(0,0,0,.38));border-color:rgba(56,189,248,.30);}
+.mes_text .lhnv-card[data-kind="skill_realm"] .lhnv-bich-opt:hover{border-color:rgba(56,189,248,.82);box-shadow:0 4px 14px rgba(56,189,248,.20);}
+.mes_text .lhnv-card[data-kind="skill_realm"] .lhnv-bich-opt.is-picked{border-color:#38bdf8;background:linear-gradient(180deg,rgba(56,189,248,.22),rgba(0,0,0,.44));box-shadow:0 0 0 1px rgba(56,189,248,.48),0 4px 16px rgba(56,189,248,.26);}
+.mes_text .lhnv-card[data-kind="skill_realm"] .lhnv-bich-opt-title{color:#7dd3fc;}
+.mes_text .lhnv-card[data-kind="skill_realm"] .lhnv-bich-opt-num{background:rgba(56,189,248,.22);border-color:rgba(56,189,248,.62);color:#e0f2fe;}
+.mes_text .lhnv-bich-opt{
+  text-align:left;cursor:pointer;touch-action:manipulation;padding:10px 11px;border-radius:8px;
+  background:linear-gradient(180deg,rgba(255,215,0,.07),rgba(0,0,0,.35));
+  border:1px solid rgba(255,215,0,.28);color:#e2e8f0;transition:transform .15s,border-color .15s,box-shadow .15s;
+  display:flex;flex-direction:column;gap:4px;
+}
+.mes_text .lhnv-bich-opt:hover{transform:translateY(-1px);border-color:rgba(255,215,0,.78);box-shadow:0 4px 14px rgba(255,215,0,.18);}
+.mes_text .lhnv-bich-opt.is-picked{border-color:#ffd700;background:linear-gradient(180deg,rgba(255,215,0,.20),rgba(0,0,0,.42));box-shadow:0 0 0 1px rgba(255,215,0,.45),0 4px 16px rgba(255,215,0,.25);}
+.mes_text .lhnv-bich-opt-title{font-weight:700;font-size:13px;color:#ffe26a;display:flex;align-items:center;gap:6px;}
+.mes_text .lhnv-bich-opt-num{
+  display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:50%;
+  background:rgba(255,215,0,.22);border:1px solid rgba(255,215,0,.6);color:#fff1a8;font-size:11px;flex-shrink:0;
+}
+.mes_text .lhnv-bich-opt-desc{font-size:12.5px;color:#cbd5e1;line-height:1.45;}
+.mes_text .lhnv-grade{padding:1px 7px;border-radius:5px;font-size:11px;font-weight:800;}
+.mes_text .lhnv-grade-C{background:rgba(56,189,248,.18);border:1px solid #38bdf8;color:#7dd3fc;}
+.mes_text .lhnv-grade-B{background:rgba(192,108,255,.20);border:1px solid #c06cff;color:#e0b0ff;}
+.mes_text .lhnv-grade-A{background:rgba(255,159,26,.20);border:1px solid #ff9f1a;color:#ffd089;}
+.mes_text .lhnv-grade-S{background:rgba(255,215,0,.22);border:1px solid #ffd700;color:#fff08a;}
+
+@media (max-width:600px){
+  .mes_text .lhnv-bich-grid,.mes_text .lhnv-bich-grid-3{grid-template-columns:1fr;}
+  .mes_text .lhnv-bar-row{grid-template-columns:minmax(85px,115px) minmax(0,1fr) auto;gap:6px;}
+  .mes_text .lhnv-kv{grid-template-columns:1fr;gap:2px;}
+}
+
+/* ═══ ĐỒNG BỘ 6 LẠC VIÊN CHO KHỐI THÔNG BÁO TRONG CHAT (v1.4 · SOFT SANCTUARY) ═══ */
+html[data-lhnv-chat-park="luanhoi"] {
+  --cp-satin: #c96873; --cp-bright: #f0cfd3; --cp-border: rgba(201,104,115,.34);
+  --cp-top: rgba(201,104,115,.62); --cp-head: linear-gradient(90deg, rgba(201,104,115,.15), rgba(20,21,27,.45) 75%);
+  --cp-time-bg: linear-gradient(90deg, rgba(201,104,115,.14), rgba(18,19,25,.95) 60%);
+  --cp-pill-bg: rgba(201,104,115,.16); --cp-glow: rgba(201,104,115,.16);
+}
+html[data-lhnv-chat-park="thanhvuc"] {
+  --cp-satin: #c9ad86; --cp-bright: #f4e8d6; --cp-border: rgba(201,173,134,.34);
+  --cp-top: rgba(201,173,134,.62); --cp-head: linear-gradient(90deg, rgba(201,173,134,.15), rgba(20,21,27,.45) 75%);
+  --cp-time-bg: linear-gradient(90deg, rgba(201,173,134,.14), rgba(18,19,25,.95) 60%);
+  --cp-pill-bg: rgba(201,173,134,.16); --cp-glow: rgba(201,173,134,.15);
+}
+html[data-lhnv-chat-park="thuvong"] {
+  --cp-satin: #5eb8c9; --cp-bright: #d4f1f7; --cp-border: rgba(94,184,201,.34);
+  --cp-top: rgba(94,184,201,.62); --cp-head: linear-gradient(90deg, rgba(94,184,201,.15), rgba(17,20,26,.45) 75%);
+  --cp-time-bg: linear-gradient(90deg, rgba(94,184,201,.14), rgba(17,19,25,.95) 60%);
+  --cp-pill-bg: rgba(94,184,201,.16); --cp-glow: rgba(94,184,201,.16);
+}
+html[data-lhnv-chat-park="thanhquang"] {
+  --cp-satin: #d4b85b; --cp-bright: #f8efc8; --cp-border: rgba(212,184,91,.34);
+  --cp-top: rgba(212,184,91,.62); --cp-head: linear-gradient(90deg, rgba(212,184,91,.15), rgba(20,21,27,.45) 75%);
+  --cp-time-bg: linear-gradient(90deg, rgba(212,184,91,.14), rgba(18,19,25,.95) 60%);
+  --cp-pill-bg: rgba(212,184,91,.16); --cp-glow: rgba(212,184,91,.15);
+}
+html[data-lhnv-chat-park="tuvong"] {
+  --cp-satin: #a67cd4; --cp-bright: #e8dbf8; --cp-border: rgba(166,124,212,.36);
+  --cp-top: rgba(166,124,212,.64); --cp-head: linear-gradient(90deg, rgba(166,124,212,.16), rgba(18,16,25,.5) 75%);
+  --cp-time-bg: linear-gradient(90deg, rgba(166,124,212,.15), rgba(17,16,24,.96) 60%);
+  --cp-pill-bg: rgba(166,124,212,.18); --cp-glow: rgba(166,124,212,.18);
+}
+html[data-lhnv-chat-park="thienkhai"] {
+  --cp-satin: #6b91de; --cp-bright: #dbe7fc; --cp-border: rgba(114,148,228,.36);
+  --cp-top: rgba(138,136,232,.66); --cp-head: linear-gradient(90deg, rgba(107,145,222,.16), rgba(168,125,232,.09) 48%, rgba(18,19,26,.48) 85%);
+  --cp-time-bg: linear-gradient(90deg, rgba(107,145,222,.15), rgba(168,125,232,.08) 42%, rgba(17,19,25,.96) 76%);
+  --cp-pill-bg: rgba(107,145,222,.18); --cp-glow: rgba(122,134,232,.18);
+}
+
+html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-time-bar {
+  background: var(--cp-time-bg);
+  border-color: var(--cp-border);
+  border-left-color: var(--cp-satin);
+  box-shadow: 0 4px 14px rgba(0,0,0,.32), 0 0 14px var(--cp-glow);
+}
+html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-time-pill {
+  background: var(--cp-pill-bg);
+  border-color: var(--cp-border);
+  color: var(--cp-bright);
+}
+html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-time-bar::after {
+  content: "";
+  margin-left: auto;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  background-image: var(--lhnv-chat-emblem, none);
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  opacity: .88;
+  filter: drop-shadow(0 0 4px var(--cp-satin));
+}
+
+html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-card {
+  background: linear-gradient(180deg, #171820 0%, #111218 100%);
+  border-right-color: var(--cp-border);
+  border-bottom-color: var(--cp-border);
+  border-top: 1.5px solid var(--cp-top);
+  border-left: 4px solid var(--lhnv-acc);
+  box-shadow: 0 6px 22px rgba(0,0,0,.42), 0 0 16px var(--cp-glow);
+}
+html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-card[data-kind="sys"] {
+  --lhnv-acc: var(--cp-satin) !important;
+}
+html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-card-head {
+  background: var(--cp-head);
+  border-bottom-color: rgba(255,255,255,.07);
+}
+html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-card-head::after {
+  content: "";
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  margin-left: 6px;
+  background-image: var(--lhnv-chat-emblem, none);
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  opacity: .86;
+  filter: drop-shadow(0 0 4px var(--cp-satin));
+}
+html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-kv {
+  background: rgba(10, 11, 16, .62);
+  border-color: rgba(255, 255, 255, .055);
+}
+`;
+
+  function ensureStyle() {
+    if (!D.head) return;
+    let st = D.getElementById(STYLE_ID);
+    if (!st) {
+      st = D.createElement('style');
+      st.id = STYLE_ID;
+      st.textContent = CSS_TEXT;
+      D.head.appendChild(st);
+    } else if (st.textContent !== CSS_TEXT) {
+      st.textContent = CSS_TEXT;
+    }
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function formatInlineHtml(text) {
+    let html = esc(text);
+    html = html.replace(/🎲\s*\[?([PEN])(\d+)\]?\s*([=:])\s*(\d+)/g, (_, side, idx, sep, val) => {
+      return `<span class="lhnv-die lhnv-die-${side}">🎲${side}${idx} ${sep} ${val}</span>`;
+    });
+    html = html.replace(/((?:Mod(?:\s+thuộc\s+tính)?|Kỹ năng|Trang bị|Môi trường|Chính Xác|Bạo Kích)(?:\s*[:：]\s*[+\-−]?\d+|\s*[+\-−]\d+))/gi, (m) => {
+      return `<span class="lhnv-mod">${m}</span>`;
+    });
+    html = html.replace(/\s*(→|->)\s*/g, ' <span style="color:#7dd3fc;font-weight:700;">→</span> ');
+    return html;
+  }
+
+  function detectMeta(headerText) {
+    const clean = String(headerText || '').trim();
+    for (const m of MODULE_META) {
+      if (m.re.test(clean)) return { ...m, rawHeader: clean };
+    }
+    return null;
+  }
+
+  function elToLines(el) {
+    if (!el) return [];
+    const clone = el.cloneNode(true);
+    clone.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
+    const lists = [];
+    if (clone.tagName === 'OL' || clone.tagName === 'UL') lists.push(clone);
+    lists.push(...clone.querySelectorAll('ol, ul'));
+    lists.forEach((list) => {
+      const isOl = list.tagName === 'OL';
+      const refNode = list === clone ? el : list;
+      const isNested = !!refNode.parentElement?.closest('li');
+      const indent = isNested ? '  ' : '';
+      let num = isOl ? Math.max(1, parseInt(list.getAttribute('start') || '1', 10) || 1) : 1;
+      for (const child of [...list.children]) {
+        if (child.tagName !== 'LI') continue;
+        const prefix = isOl ? `${indent}${num++}. ` : `${indent}• `;
+        child.prepend(D.createTextNode(prefix));
+      }
+    });
+    clone.querySelectorAll('div, p, li, tr').forEach((blk) => {
+      blk.prepend(D.createTextNode('\n'));
+      blk.append(D.createTextNode('\n'));
+    });
+    return String(clone.textContent || '')
+      .replace(/\u00a0/g, ' ')
+      .split(/\r?\n/)
+      .map((rawLine) => {
+        const rightTrimmed = rawLine.replace(/\s+$/, '');
+        if (!rightTrimmed.trim()) return '';
+        if (/^\s{2,}(?:\d+\.|•)\s/.test(rightTrimmed)) {
+          return '  ' + rightTrimmed.trimStart();
+        }
+        return rightTrimmed.trimStart();
+      })
+      .filter(Boolean);
+  }
+
+  function splitKv(line) {
+    const dropM = line.match(/^(Rớt\s*rương\b[^:：\n]{0,80}?)\s*[:：]\s*(.*)$/i);
+    if (dropM) return { key: dropM[1].trim(), val: dropM[2].trim() };
+    const m = line.match(/^([^:：\n]{1,36}?)\s*[:：]\s*(.*)$/);
+    if (!m) return null;
+    return { key: m[1].trim(), val: m[2].trim() };
+  }
+
+  function renderTimeBar(rawHeader, lines) {
+    const wrap = D.createElement('div');
+    wrap.className = 'lhnv-time-bar';
+    const parts = [];
+    for (const line of lines) {
+      for (const seg of line.split(/\s*[｜|]\s*/)) {
+        if (seg.trim()) parts.push(seg.trim());
+      }
+    }
+    let delta = '';
+    let range = '';
+    let limit = '';
+    let urgent = '';
+    const extra = [];
+    for (const p of parts) {
+      if (/^Kết toán thời gian\s*[:：]/i.test(p)) delta = p.replace(/^Kết toán thời gian\s*[:：]\s*/i, '');
+      else if (/^Thời hạn\s*[:：]/i.test(p)) limit = p;
+      else if (/^(?:Thời gian .*còn lại\s*[:：]|Còn lại\b)/i.test(p)) limit = limit ? `${limit} · ${p}` : p;
+      else if (/^\(?Tới hạn\s*[:：]/i.test(p)) urgent = p.replace(/^\(|\)$/g, '');
+      else if (/^Năm\s+\d+.*(?:→|->)/.test(p) || /\d{1,2}:\d{2}\s*(?:→|->)/.test(p)) range = p;
+      else extra.push(p);
+    }
+    const html = [`<span class="lhnv-time-pill">⏱ ${esc(delta || 'Thời gian')}</span>`];
+    if (range) html.push(`<span class="lhnv-time-seg">${formatInlineHtml(range)}</span>`);
+    if (limit) html.push(`<span class="lhnv-time-seg">⏳ ${formatInlineHtml(limit)}</span>`);
+    for (const ex of extra) html.push(`<span class="lhnv-time-seg">${formatInlineHtml(ex)}</span>`);
+    if (urgent) html.push(`<span class="lhnv-time-urgent">⚠️ ${esc(urgent)}</span>`);
+    wrap.innerHTML = html.join('');
+    return wrap;
+  }
+
+  function parseBarMetric(label, text) {
+    const m = String(text || '').match(/(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)\s*(?:→|->)\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)(?:\s*\(([^)]+)\))?/);
+    if (!m) return null;
+    const oldCur = Number(m[1]), oldMax = Number(m[2]);
+    const newCur = Number(m[3]), newMax = Number(m[4]);
+    if (!newMax || newMax <= 0) return null;
+    const oldPct = Math.max(0, Math.min(100, (oldCur / (oldMax || newMax)) * 100));
+    const newPct = Math.max(0, Math.min(100, (newCur / newMax) * 100));
+    const diff = newCur - oldCur;
+    const note = m[5] ? ` (${m[5]})` : (diff !== 0 ? ` (${diff > 0 ? '+' : ''}${diff})` : '');
+    let cls = 'lhnv-bar-ammo';
+    if (/^HP/i.test(label)) cls = 'lhnv-bar-hp';
+    else if (/^EP/i.test(label)) cls = 'lhnv-bar-ep';
+    return { label, cls, oldPct, newPct, text: `${newCur}/${newMax}${note}`, unchanged: diff === 0 && !m[5] };
+  }
+
+  function renderBarsHtml(bars) {
+    if (!bars.length) return '';
+    return `<div class="lhnv-bars">${bars.map((b) => {
+      const lossHtml = b.oldPct > b.newPct
+        ? `<div class="lhnv-bar-loss" style="left:${b.newPct.toFixed(1)}%;width:${(b.oldPct - b.newPct).toFixed(1)}%;"></div>`
+        : '';
+      return `<div class="lhnv-bar-row ${b.cls}">
+        <span class="lhnv-bar-name" title="${esc(b.label)}">${esc(b.label)}</span>
+        <div class="lhnv-bar-track"><div class="lhnv-bar-fill" style="width:${b.newPct.toFixed(1)}%;"></div>${lossHtml}</div>
+        <span class="lhnv-bar-val">${esc(b.text)}</span>
+      </div>`;
+    }).join('')}</div>`;
+  }
+
+  function renderActionCard(meta, lines) {
+    const card = D.createElement('div');
+    card.className = 'lhnv-card';
+    card.style.setProperty('--lhnv-acc', meta.color);
+
+    const fields = {};
+    const extraLines = [];
+    const bars = [];
+    let currentKey = '';
+
+    for (const line of lines) {
+      const kv = splitKv(line);
+      if (kv) {
+        currentKey = kv.key;
+        if (/^(?:HP|EP)(?:\s*\([^)]+\)|\s+của\s+[^:：\n]{1,32})?$/i.test(kv.key)) {
+          const bar = parseBarMetric(kv.key, kv.val);
+          if (bar) { bars.push(bar); continue; }
+        }
+        if (/^Tiêu hao$/i.test(kv.key)) {
+          const leftNotes = [];
+          for (const seg of kv.val.split(/\s*[｜|]\s*/)) {
+            const subM = seg.match(/^([^:：0-9]+?)[:：\s]+(\d+(?:\.\d+)?\s*\/\s*\d+.*)$/);
+            const bar = subM ? parseBarMetric(subM[1].trim(), subM[2].trim()) : parseBarMetric('Tiêu hao', seg);
+            if (bar) bars.push(bar);
+            else if (seg.trim()) leftNotes.push(seg.trim());
+          }
+          if (leftNotes.length) fields[kv.key] = leftNotes.join(' ｜ ');
+          continue;
+        }
+        fields[kv.key] = fields[kv.key] ? `${fields[kv.key]}\n${kv.val}` : kv.val;
+      } else if (currentKey && !/^🎲/.test(line)) {
+        fields[currentKey] += `\n${line}`;
+      } else {
+        extraLines.push(line);
+      }
+    }
+
+    const resultText = fields['Kết toán'] || '';
+    const critText = fields['Bạo kích'] || '';
+    const critMultM = (critText + ' ' + resultText).match(/Bạo kích\s*\(?\s*[×x]\s*(\d+(?:\.\d+)?)\)?/i);
+    const critMult = critMultM ? Number(critMultM[1]) : 0;
+    const isCrit = critMult > 1 && !/Không bạo kích|trượt bạo/i.test(critText);
+    const extractDmgBadge = (resStr, calcStr) => {
+      const STOP_RE = /^(?:lên|vào|cho|từ|do|tại|khi|của|và|nhưng|bằng|qua|theo|sau|trước|kèm|khiến|làm|gây|bỏ|xuyên|trừ|cộng|giảm|tăng|tới|đến|trong|ngoài|đã|bị|được|mà|vì|nên|rồi|nếu|với|xuống|quanh|giữa|dư|gốc|nữa|lần|hiệp|mục|tiêu|địch|kẻ|thẳng)$/i;
+      const cleanBadge = (num, rawTail) => {
+        const cut = String(rawTail || '')
+          .split(/[\n\r()\[\]{};,.。:：!！?？|｜=→—–\/+]|->/)[0]
+          .replace(/[*_`~"'“”‘’]/g, '')
+          .trim();
+        const kept = [];
+        const words = cut.split(/\s+/).filter(Boolean);
+        for (let i = 0; i < words.length; i++) {
+          const w = words[i];
+          const prev = i > 0 ? words[i - 1] : "";
+          const next = i + 1 < words.length ? words[i + 1] : "";
+          const isCompound = (/^từ$/i.test(w) && (/^điện$/i.test(prev) || /^trường$/i.test(next)));
+          if (!isCompound && (STOP_RE.test(w) || /^\d/.test(w))) break;
+          kept.push(w);
+          if (kept.length >= 4) break;
+        }
+        const badge = `${num} sát thương${kept.length ? ' ' + kept.join(' ') : ''}`.trim();
+        return badge.length > 52 ? badge.slice(0, 49).trimEnd() + '…' : badge;
+      };
+      const stripParens = (s) => {
+        let cur = String(s || '');
+        for (let i = 0; i < 4; i++) {
+          const next = cur.replace(/\([^()]*\)|\[[^\[\]]*\]/g, ' ');
+          if (next === cur) break;
+          cur = next;
+        }
+        return cur;
+      };
+      const findAll = (text) => {
+        const src = String(text || '');
+        const re = /(\d+(?:[.,]\d+)?)\s*sát thương([^\n\r()\[\]{};,.。:：!！?？|｜=→—–\/+]*)/gi;
+        const out = [];
+        let m;
+        while ((m = re.exec(src)) !== null) {
+          const val = Number(String(m[1]).replace(',', '.'));
+          if (!Number.isFinite(val) || val <= 0) continue;
+          const prev = src.slice(Math.max(0, m.index - 28), m.index);
+          if (/(?:chặn|hấp\s*thụ|giảm|miễn|kháng|triệt\s*tiêu|hóa\s*giải|bù|tiêu\s*tán)\s*(?:được\s*|hết\s*|đi\s*)?$/i.test(prev)) continue;
+          out.push({ num: m[1], tail: m[2] || '' });
+        }
+        return out;
+      };
+      const rMain = findAll(stripParens(resStr));
+      if (rMain.length) return cleanBadge(rMain[0].num, rMain[0].tail);
+      const rAll = findAll(resStr);
+      if (rAll.length) return cleanBadge(rAll[0].num, rAll[0].tail);
+      const cClean = stripParens(calcStr);
+      const cMain = findAll(cClean);
+      if (cMain.length) return cleanBadge(cMain[cMain.length - 1].num, cMain[cMain.length - 1].tail);
+      const cAll = findAll(calcStr);
+      if (cAll.length) return cleanBadge(cAll[cAll.length - 1].num, cAll[cAll.length - 1].tail);
+      const cNoHp = cClean.replace(/\b(?:HP|EP|MP|Khiên|Giáp\s*ảo)[^|｜\n]*/gi, '');
+      if (/sát thương|dmg|damage/i.test(cNoHp)) {
+        const eqs = [...cNoHp.matchAll(/=\s*(\d+(?:[.,]\d+)?)(?![\d.,]*\s*%)/g)].filter((e) => Number(String(e[1]).replace(',', '.')) > 0);
+        if (eqs.length) return `${eqs[eqs.length - 1][1]} sát thương`;
+      }
+      return '';
+    };
+    const dmgBadge = extractDmgBadge(resultText, fields['Phép tính'] || '');
+    const dmgTitleAttr = fields['Phép tính'] ? ` title="${esc(fields['Phép tính'].replace(/\s+/g, ' ').trim())}"` : '';
+
+    const pills = [];
+    if (dmgBadge) pills.push(`<span class="lhnv-pill lhnv-pill-dmg"${dmgTitleAttr}>🩸 ${esc(dmgBadge)}</span>`);
+    if (isCrit) pills.push(`<span class="lhnv-pill lhnv-pill-crit">⚡ BẠO KÍCH ×${esc(critMult)}</span>`);
+
+    const headSubMatch = meta.rawHeader.match(/[｜|]\s*(.+)$/);
+    const subTitle = headSubMatch ? `<span class="lhnv-card-sub">${esc(headSubMatch[1])}</span>` : '';
+
+    const bodyParts = [];
+    if (fields['Sử dụng']) {
+      bodyParts.push(`<div class="lhnv-use-box"><div class="lhnv-use-lbl">Sử dụng</div><div>${formatInlineHtml(fields['Sử dụng'])}</div></div>`);
+    }
+    if (bars.length) bodyParts.push(renderBarsHtml(bars));
+
+    if (fields['Trúng đích']) {
+      const hitLine = fields['Trúng đích'];
+      const arrowIdx = hitLine.search(/(?:→|->)(?!.*(?:→|->))/);
+      const beforeArrow = arrowIdx >= 0 ? hitLine.slice(0, arrowIdx).trim() : hitLine.trim();
+      const tailVerdict = arrowIdx >= 0 ? hitLine.slice(arrowIdx).replace(/^(?:→|->)s*/, '').trim() : '';
+      const isMiss = /^(?:Trượt|Hụt|Thất\s*bại|Không\s*trúng|Bị\s*(?:né|đỡ|chặn))\b/i.test(tailVerdict)
+        || (!/không\s*(?:thể|kịp)\s*(?:né|đỡ|chặn)/i.test(tailVerdict) && /(?:né(?:\s*tránh)?|đỡ|chặn)\s*thành\s*công/i.test(tailVerdict));
+      const isHit = !isMiss && /(?:→|->)\s*Trúng\b/i.test(hitLine);
+      const compactSide = (seg) => {
+        const s = String(seg || '').replace(/\([^()\n]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+        if (!s) return '';
+        const dcM = s.match(/\bDC\s*(\d+)/i);
+        if (dcM && !/🎲/.test(s)) return `DC ${dcM[1]}`;
+        const diceMatches = [...s.matchAll(/🎲\s*\[?([PEN]\d+)\]?\s*[=:]\s*(\d+)/gi)];
+        const eqM = s.match(/=\s*([+\-]?\d+)\s*$/);
+        const prefixText = diceMatches.length ? s.slice(0, diceMatches[0].index).replace(/[:：\-–—]+\s*$/, '').trim() : '';
+        if (diceMatches.length) {
+          const dLabel = diceMatches.map((m) => `🎲${m[1]}`).join('/');
+          const totStr = eqM ? ` (${eqM[1]})` : ` = ${diceMatches[diceMatches.length - 1][2]}`;
+          const lead = prefixText && prefixText.length <= 42 ? `${prefixText} · ` : '';
+          return `${lead}${dLabel}${totStr}`;
+        }
+        return s.slice(0, 72);
+      };
+      const vsParts = beforeArrow.split(/\bvs\b/i);
+      let hitSummary = '';
+      if (vsParts.length >= 2) {
+        const lhsS = compactSide(vsParts[0]);
+        const rhsS = compactSide(vsParts.slice(1).join(' vs '));
+        const vLabel = tailVerdict || (isMiss ? 'Trượt mục tiêu' : (isHit ? 'Trúng' : ''));
+        hitSummary = `${lhsS} vs ${rhsS}${vLabel ? ' → ' + vLabel : ''}`;
+      } else {
+        const soloS = compactSide(beforeArrow);
+        hitSummary = tailVerdict ? (soloS ? `${soloS} → ${tailVerdict}` : tailVerdict) : (soloS || 'Trúng đích');
+      }
+      const cls = isMiss ? 'lhnv-callout-miss' : (isHit ? 'lhnv-callout-hit' : '');
+      const icon = isMiss ? '❌' : (isHit ? '🎯' : '⚔️');
+      bodyParts.push(`<div class="lhnv-callout ${cls}"><strong>${icon} Trúng đích:</strong> ${formatInlineHtml(hitSummary)}</div>`);
+    }
+    if (fields['Kết toán']) {
+      bodyParts.push(`<div class="lhnv-callout"><strong>📌 Kết toán:</strong> ${formatInlineHtml(fields['Kết toán'])}</div>`);
+    }
+    if (fields['Trạng thái']) {
+      bodyParts.push(`<div class="lhnv-callout lhnv-callout-state"><strong>💠 Trạng thái:</strong> ${formatInlineHtml(fields['Trạng thái'])}</div>`);
+    }
+    if (fields['Tiêu hao']) {
+      bodyParts.push(`<div class="lhnv-kv"><span class="lhnv-k">⚡ Tiêu hao</span><span class="lhnv-v">${formatInlineHtml(fields['Tiêu hao'])}</span></div>`);
+    }
+
+    // Folded by default (user preference #1): NO `open` attribute!
+    const detailKeys = ['Lý do', 'Điều kiện', 'Trúng đích', 'Bạo kích', 'Phép tính'];
+    const detailRows = [];
+    for (const dk of detailKeys) {
+      if (fields[dk]) {
+        detailRows.push(`<div class="lhnv-kv"><span class="lhnv-k">${esc(dk)}</span><span class="lhnv-v">${formatInlineHtml(fields[dk])}</span></div>`);
+      }
+    }
+    for (const [k, v] of Object.entries(fields)) {
+      if (!['Sử dụng', 'Kết toán', 'Trạng thái', 'Tiêu hao', ...detailKeys].includes(k)) {
+        detailRows.push(`<div class="lhnv-kv"><span class="lhnv-k">${esc(k)}</span><span class="lhnv-v">${formatInlineHtml(v)}</span></div>`);
+      }
+    }
+    for (const ex of extraLines) {
+      detailRows.push(`<div style="color:#cbd5e1;">${formatInlineHtml(ex)}</div>`);
+    }
+
+    if (detailRows.length) {
+      bodyParts.push(`<details class="lhnv-fold">
+        <summary><span>🎲 Chi tiết xúc xắc &amp; công thức (${detailRows.length} mục)</span></summary>
+        <div class="lhnv-fold-body">${detailRows.join('')}</div>
+      </details>`);
+    }
+
+    const pillsHtml = pills.length ? `<div class="lhnv-pill-group">${pills.join('')}</div>` : '';
+    card.innerHTML = `<div class="lhnv-card-head">
+      <div class="lhnv-card-title"><span>${meta.icon}</span><span>NHẬT KÝ HÀNH ĐỘNG</span>${subTitle}</div>
+      ${pillsHtml}
+    </div><div class="lhnv-card-body">${bodyParts.join('')}</div>`;
+    return card;
+  }
+
+  function renderRollCard(meta, lines) {
+    const card = D.createElement('div');
+    card.className = 'lhnv-card';
+    card.style.setProperty('--lhnv-acc', meta.color);
+
+    let title = 'Phán định';
+    let mode = 'Thường';
+    const rows = [];
+    let verdictLine = '';
+    let effectLine = '';
+
+    for (const line of lines) {
+      if (/^Phán định\s*[:：]/i.test(line)) {
+        const segs = line.replace(/^Phán định\s*[:：]\s*/i, '').split(/\s*[｜|]\s*/);
+        if (segs[0]) title = segs[0];
+        if (segs[1]) mode = segs[1];
+      } else if (/^Kết toán\s*[:：]/i.test(line)) {
+        verdictLine = line.replace(/^Kết toán\s*[:：]\s*/i, '');
+      } else if (/^Ảnh hưởng\s*[:：]/i.test(line)) {
+        effectLine = line.replace(/^Ảnh hưởng\s*[:：]\s*/i, '');
+      } else {
+        rows.push(line);
+      }
+    }
+
+    const modeCls = /Bất lợi/i.test(mode) ? 'lhnv-pill-bad' : (/Lợi thế/i.test(mode) ? 'lhnv-pill-ok' : 'lhnv-pill-warn');
+    const vTail = verdictLine.includes('→') || verdictLine.includes('->')
+      ? verdictLine.split(/(?:→|->)/).pop().trim()
+      : verdictLine;
+    const vHead = vTail.split(/[(\[—–,;]/)[0];
+    const isNegWin = /không\s*(?:thành\s*công|đạt|vượt)|bất\s*thành/i.test(vHead);
+    const isLose = isNegWin || /Thất bại|Thảm hại|Thảm họa/i.test(vHead);
+    const isWin = !isLose && /Thành công|Vượt mức|Xuất sắc/i.test(vHead);
+
+    // Inline math integrity audit (persists across F5 reloads — prevents fake green ✅ on cheated rolls!)
+    const auditWarns = [];
+    try {
+      const joinedRows = rows.join(' ').replace(/−/g, '-');
+      const vsSplit = joinedRows.split(/\bvs\b/i);
+      const lhsRow = vsSplit[0] || '';
+      const rhsRow = vsSplit.length > 1 ? vsSplit.slice(1).join(' vs ') : '';
+      const pickChosenDie = (seg) => {
+        const chM = seg.match(/chọn\s*(?:🎲\s*\[?[PEN]\d+\]?\s*[=:]\s*)?(\d+)/i);
+        if (chM) return Number(chM[1]);
+        const dM = seg.match(/🎲\s*\[?[PEN]\d+\]?\s*[=:]\s*(\d+)/i);
+        return dM ? Number(dM[1]) : null;
+      };
+      const lhsChosen = pickChosenDie(lhsRow);
+      const rhsChosen = rhsRow ? pickChosenDie(rhsRow) : null;
+      const lhsEnvM = lhsRow.match(/Môi\s*trường\s*([+\-]?\d+)/i);
+      const lhsEnv = lhsEnvM ? Number(lhsEnvM[1]) : 0;
+      if (lhsEnv < -10 || lhsEnv > 10) {
+        auditWarns.push(`Mod môi trường ${lhsEnv > 0 ? '+' + lhsEnv : lhsEnv} vượt ngưỡng ±10`);
+      }
+      let oppTotal = null;
+      if (rhsRow && /🎲/.test(rhsRow)) {
+        const oppClean = rhsRow.replace(/\([^()\n]*\)/g, ' ');
+        const eqAll = [...oppClean.matchAll(/=\s*([+\-]?\d+)/g)];
+        if (eqAll.length) oppTotal = Number(eqAll[eqAll.length - 1][1]);
+        const afterDice = rhsRow.replace(/^[^=]*🎲\s*\[?[PEN]\d+\]?\s*[=:]\s*\d+/i, '').split('=')[0] || '';
+        const termRe = /([+\-])\s*(?:(Mod(?:\s+thuộc\s*tính)?|Kỹ\s*năng|Trang\s*bị|Môi\s*trường|Địa\s*hình)\s*)?([+\-]?\d+)(?:\s*\(([^()\n]{0,160})\))?/gi;
+        let tm, oppEnvSum = 0;
+        while ((tm = termRe.exec(afterDice)) !== null) {
+          const sign = tm[1] === '-' ? -1 : 1;
+          const rawN = Number(tm[3]);
+          const val = rawN < 0 ? rawN : sign * rawN;
+          const tLbl = tm[2] || '';
+          const tNote = tm[4] || '';
+          const isEnvOnly = /môi\s*trường|địa\s*hình/i.test(tLbl)
+            || /môi\s*trường|vật\s*chắn|che\s*chắn|khuất|bóng\s*tối|sương|địa\s*hình|tầm\s*nhìn|góc\s*bắn|mưa|bão|bê\s*tông|tường/i.test(tNote);
+          if (isEnvOnly) {
+            oppEnvSum += val;
+            if (val < -10 || val > 10) auditWarns.push(`Mod môi trường/vật chắn đối kháng (${val > 0 ? '+' + val : val}) vượt ngưỡng ±10`);
+          }
+        }
+        if (lhsEnv !== 0 && oppEnvSum !== 0 && (lhsEnv * oppEnvSum < 0) && Math.abs(lhsEnv - oppEnvSum) > 10) {
+          auditWarns.push(`Tính đúp Mod môi trường 2 vế (ta ${lhsEnv > 0 ? '+' + lhsEnv : lhsEnv} & địch ${oppEnvSum > 0 ? '+' + oppEnvSum : oppEnvSum}, chênh ${Math.abs(lhsEnv - oppEnvSum)} > 10)`);
+        }
+      }
+      if (verdictLine) {
+        const vm2 = verdictLine.replace(/−/g, '-').match(/^\s*([+\-]?\d+)(?:\s*\([^()\n]{0,200}\))?(?:\s*vs\s*(?:(DC)\s*)?([+\-]?\d+)(?:\s*\([^()\n]{0,200}\))?)?\s*(?:→|->)/i);
+        if (vm2) {
+          const vTotal = Number(vm2[1]);
+          const isDcKw = !!vm2[2];
+          const statedTarget = vm2[3] !== undefined ? Number(vm2[3]) : null;
+          if (oppTotal !== null && statedTarget === null) {
+            auditWarns.push(`Giấu vế đối kháng "vs ${oppTotal}" trong dòng Kết toán`);
+          }
+          const target = statedTarget !== null ? statedTarget : oppTotal;
+          const isOpposed = !isDcKw && (oppTotal !== null || (rhsRow && /🎲/.test(rhsRow)));
+          if (target !== null && (isWin || isLose)) {
+            const actHead = title.split(/\b(?:kẻ\s*địch|địch|mục\s*tiêu|đối\s*thủ|của\s+gã|của\s+hắn|của\s+tên|của\s+địch|lên\s+|vào\s+)\b/i)[0] || '';
+            const isOffAct = /^\s*(?:bắn|chém|đâm|đánh|tấn\s*công|tung\s*đòn|phóng|oanh\s*tạc|xuyên|kích|trảm|quất|lao\s*tới\s*(?:chém|đâm|đánh)|áp\s*sát\s*(?:chém|đâm|đánh))/i.test(actHead);
+            const lhsDef = !isOffAct && /(?:né(?:\s*tránh)?|che\s*chắn|ẩn\s*nấp|lùi\s*sau|đỡ\s*đòn|phòng\s*thủ|gạt\s*đòn|chống\s*đỡ|kháng\s*cự|che\s*góc\s*bắn|bảo\s*vệ)/i.test(actHead);
+            let wins = isOpposed ? (lhsDef ? vTotal >= target : vTotal > target) : (vTotal >= target);
+            const natCritL = lhsChosen !== null && lhsChosen >= 96;
+            const natFumbL = lhsChosen !== null && lhsChosen <= 5;
+            const natCritR = isOpposed && rhsChosen !== null && rhsChosen >= 96;
+            const natFumbR = isOpposed && rhsChosen !== null && rhsChosen <= 5;
+            if (natCritL && !natCritR) wins = true;
+            else if (natFumbL && !natFumbR) wins = false;
+            else if (natCritR && !natCritL) wins = false;
+            else if (natFumbR && !natFumbL) wins = true;
+            if (!wins && isWin) auditWarns.push(`Sai kết quả: ${vTotal} vs ${target} không đạt nhưng AI ghi Thành công`);
+            else if (wins && isLose) auditWarns.push(`Sai kết quả: ${vTotal} vs ${target} đã đạt nhưng AI ghi Thất bại`);
+          }
+        }
+      }
+    } catch {}
+    const hasAuditWarn = auditWarns.length > 0;
+
+    const bodyParts = [];
+    for (const r of rows) {
+      const chips = r.split(/\s*[｜|]\s*/).map((c) => `<span style="display:inline;margin-right:6px;">${formatInlineHtml(c.trim())}</span>`).join('<span style="color:#475569;margin-right:6px;">|</span>');
+      bodyParts.push(`<div class="lhnv-use-box" style="line-height:1.8;">${chips}</div>`);
+    }
+    if (verdictLine) {
+      const cls = (hasAuditWarn || isLose) ? 'lhnv-callout-miss' : (isWin ? 'lhnv-callout-hit' : '');
+      const icon = hasAuditWarn ? '⚠️' : (isLose ? '❌' : (isWin ? '✅' : '⚖️'));
+      bodyParts.push(`<div class="lhnv-callout ${cls}"><strong>${icon} Kết toán:</strong> ${formatInlineHtml(verdictLine)}</div>`);
+    }
+    if (hasAuditWarn) {
+      bodyParts.push(`<div class="lhnv-callout lhnv-callout-miss" data-lhlv-audit-warn="1" style="border-style:dashed;"><strong>🚨 Cảnh báo sai luật xúc xắc (nên reroll):</strong> ${esc(auditWarns.join(' · '))}</div>`);
+    }
+    if (effectLine) {
+      bodyParts.push(`<div class="lhnv-kv"><span class="lhnv-k">📌 Ảnh hưởng</span><span class="lhnv-v">${formatInlineHtml(effectLine)}</span></div>`);
+    }
+
+    const warnBadge = hasAuditWarn ? `<span class="lhnv-pill lhnv-pill-bad">⚠️ SAI TOÁN</span>` : '';
+    card.innerHTML = `<div class="lhnv-card-head">
+      <div class="lhnv-card-title"><span>${meta.icon}</span><span>${esc(title)}</span></div>
+      <div class="lhnv-pill-group">${warnBadge}<span class="lhnv-pill ${modeCls}">${esc(mode)}</span></div>
+    </div><div class="lhnv-card-body">${bodyParts.join('')}</div>`;
+    return card;
+  }
+
+  function chooseBichOption(num, name, toastTitle) {
+    const cleanName = String(name || '')
+      .replace(/^\*{1,2}|\*{1,2}$/g, '')
+      .split(/\s*[—–]\s*/)[0]
+      .trim()
+      .replace(/^\[+|\]+$/g, '')
+      .trim() || String(name || '').trim();
+    const text = `Tôi chọn phương án ${num}: ${cleanName}`;
+    const ta = D.getElementById('send_textarea') || D.querySelector('textarea#send_textarea, textarea[name="text"]');
+    if (ta) {
+      const taProto = HOST_W.HTMLTextAreaElement?.prototype || (typeof HTMLTextAreaElement !== 'undefined' ? HTMLTextAreaElement.prototype : null);
+      const setter = taProto ? Object.getOwnPropertyDescriptor(taProto, 'value')?.set : null;
+      if (setter) setter.call(ta, text);
+      else ta.value = text;
+      const EvCtor = HOST_W.Event || (typeof Event !== 'undefined' ? Event : null);
+      if (EvCtor) {
+        ta.dispatchEvent(new EvCtor('input', { bubbles: true }));
+        ta.dispatchEvent(new EvCtor('change', { bubbles: true }));
+      }
+      try {
+        const jq = HOST_W.jQuery || HOST_W.$;
+        if (typeof jq === 'function') jq(ta).trigger('input').trigger('change');
+      } catch {}
+      ta.focus?.();
+    }
+    try {
+      const toast = HOST_W.toastr || (typeof toastr !== 'undefined' ? toastr : null);
+      if (toast && typeof toast.info === 'function') toast.info(`Đã điền: "${text}" vào ô chat.`, toastTitle || '💎 Bích Chướng Thuộc Tính');
+    } catch {}
+  }
+
+  function renderBichCard(meta, lines) {
+    const isSkillRealm = meta.kind === 'skill_realm';
+    const card = D.createElement('div');
+    card.className = 'lhnv-card';
+    card.style.setProperty('--lhnv-acc', meta.color);
+
+    let summaryText = '';
+    let grade = '';
+    const options = [];
+    for (const line of lines) {
+      const expanded = line.split(/\s*[｜|]\s*(?=(?:\*{1,2})?[1-4]\.\s*)/);
+      for (const seg of expanded) {
+        const cleanSeg = seg.trim().replace(/^\*{1,2}(?=[1-4]\.)/, '').trim();
+        const om = cleanSeg.match(/^([1-4])\.\s*([^:：\n]+?)\s*[:：]\s*(.+)$/);
+        if (om) {
+          const rawName = om[2].replace(/^\*{1,2}|\*{1,2}$/g, '').trim();
+          const rawDesc = om[3].replace(/^\*{1,2}/, '').trim();
+          options.push({ num: om[1], name: rawName, desc: rawDesc });
+        } else if (seg.trim()) {
+          summaryText += (summaryText ? '\n' : '') + seg.trim();
+          if (!isSkillRealm) {
+            const gm = seg.match(/Phẩm\s*Cấp\s*[:：]?\s*([CBAS])\b/i);
+            if (gm) grade = gm[1].toUpperCase();
+          }
+        }
+      }
+    }
+
+    let rightBadge = grade ? `<span class="lhnv-grade lhnv-grade-${grade}">Phẩm ${grade}</span>` : '';
+    if (isSkillRealm && summaryText) {
+      const realmMatch = summaryText.match(/\b(Nhập\s*Môn|Tinh\s*Thông|Đại\s*Sư|Tông\s*Sư|Cực\s*Đạo)\b/i);
+      const slotMatch = summaryText.match(/(?:Ô(?:\s*đặc\s*tính)?\s*)?(\d\s*\/\s*5)/i);
+      const pillText = [realmMatch ? realmMatch[1] : '', slotMatch ? slotMatch[1].replace(/\s+/g, '') : ''].filter(Boolean).join(' · ');
+      if (pillText) {
+        rightBadge = `<span class="lhnv-pill" style="background:rgba(56,189,248,.16);border-color:rgba(56,189,248,.45);color:#7dd3fc;">${esc(pillText)}</span>`;
+      }
+    }
+
+    const body = D.createElement('div');
+    body.className = 'lhnv-card-body';
+    if (summaryText) {
+      const sumDiv = D.createElement('div');
+      sumDiv.style.cssText = `font-size:13px;color:${isSkillRealm ? '#bae6fd' : '#fde68a'};font-weight:600;`;
+      sumDiv.innerHTML = formatInlineHtml(summaryText);
+      body.appendChild(sumDiv);
+    }
+
+    if (options.length) {
+      const grid = D.createElement('div');
+      grid.className = isSkillRealm && options.length === 3 ? 'lhnv-bich-grid lhnv-bich-grid-3' : 'lhnv-bich-grid';
+      const toastTitle = isSkillRealm ? '⚔️ Cảnh Giới Kỹ Pháp' : '💎 Bích Chướng Thuộc Tính';
+      for (const opt of options) {
+        const btn = D.createElement('button');
+        btn.type = 'button';
+        btn.className = 'lhnv-bich-opt';
+        btn.setAttribute('data-bich-num', opt.num);
+        btn.setAttribute('data-bich-name', opt.name);
+        btn.setAttribute('data-bich-toast', toastTitle);
+        btn.innerHTML = `<div class="lhnv-bich-opt-title"><span class="lhnv-bich-opt-num">${esc(opt.num)}</span><span>${esc(opt.name)}</span></div>
+          <div class="lhnv-bich-opt-desc">${formatInlineHtml(opt.desc)}</div>`;
+        grid.appendChild(btn);
+      }
+      body.appendChild(grid);
+    }
+
+    card.innerHTML = `<div class="lhnv-card-head">
+      <div class="lhnv-card-title"><span>${meta.icon}</span><span>${esc(meta.rawHeader)}</span></div>
+      ${rightBadge}
+    </div>`;
+    card.appendChild(body);
+    return card;
+  }
+
+  function renderGenericCard(meta, lines) {
+    const card = D.createElement('div');
+    card.className = 'lhnv-card';
+    card.style.setProperty('--lhnv-acc', meta.color);
+
+    const bodyParts = [];
+    for (const line of lines) {
+      const subHead = line.match(BLOCK_HEAD_RE);
+      if (subHead) {
+        bodyParts.push(`<div style="font-weight:700;color:${meta.color};margin-top:4px;font-size:12.5px;">【${esc(subHead[1])}】${subHead[2] ? ' ' + esc(subHead[2]) : ''}</div>`);
+        continue;
+      }
+      const bracketHead = line.match(/^\[([^\]\n:：]{2,42})\](?:\s*[:：]\s*(.*))?$/);
+      if (bracketHead) {
+        const valHtml = bracketHead[2] && bracketHead[2].trim()
+          ? `<span class="lhnv-subhead-val">${formatInlineHtml(bracketHead[2].trim())}</span>`
+          : '';
+        bodyParts.push(`<div class="lhnv-subhead"><span>${esc(bracketHead[1].trim())}</span>${valHtml}</div>`);
+        continue;
+      }
+      const nestedM = line.match(/^\s{2,}((?:\d+\.|•))\s+(.*)$/);
+      if (nestedM) {
+        const kvSub = nestedM[2].match(/^([^:：\n]{1,32}?)\s*[:：]\s*(.*)$/);
+        const innerHtml = kvSub
+          ? `<strong style="color:#cbd5e1;">${esc(kvSub[1])}:</strong> ${formatInlineHtml(kvSub[2])}`
+          : formatInlineHtml(nestedM[2]);
+        bodyParts.push(`<div style="padding:2px 4px 2px 20px;color:#cbd5e1;font-size:12.5px;display:flex;gap:6px;"><span style="color:${meta.color};font-weight:700;flex-shrink:0;">${esc(nestedM[1])}</span><span>${innerHtml}</span></div>`);
+        continue;
+      }
+      const bulletM = line.match(/^•\s+(.*)$/);
+      if (bulletM) {
+        const kvBullet = bulletM[1].match(/^([^:：\n]{1,32}?)\s*[:：]\s*(.*)$/);
+        const innerHtml = kvBullet
+          ? `<strong style="color:#f1f5f9;">${esc(kvBullet[1])}:</strong> ${formatInlineHtml(kvBullet[2])}`
+          : formatInlineHtml(bulletM[1]);
+        bodyParts.push(`<div style="padding:3px 6px;color:#e2e8f0;font-size:13px;display:flex;gap:7px;"><span style="color:${meta.color};font-weight:700;flex-shrink:0;">•</span><span>${innerHtml}</span></div>`);
+        continue;
+      }
+      const kv = splitKv(line);
+      if (kv) {
+        bodyParts.push(`<div class="lhnv-kv"><span class="lhnv-k">${esc(kv.key)}</span><span class="lhnv-v">${formatInlineHtml(kv.val)}</span></div>`);
+      } else {
+        bodyParts.push(`<div style="padding:2px 4px;color:#dbe4f0;">${formatInlineHtml(line)}</div>`);
+      }
+    }
+
+    card.innerHTML = `<div class="lhnv-card-head">
+      <div class="lhnv-card-title"><span>${meta.icon}</span><span>${esc(meta.rawHeader)}</span></div>
+    </div><div class="lhnv-card-body">${bodyParts.join('')}</div>`;
+    return card;
+  }
+
+  function buildCardElement(rawHeader, lines) {
+    const meta = detectMeta(rawHeader);
+    if (!meta) return null;
+    let el = null;
+    if (meta.kind === 'time') el = renderTimeBar(rawHeader, lines);
+    else if (meta.kind === 'action') el = renderActionCard(meta, lines);
+    else if (meta.kind === 'roll') el = renderRollCard(meta, lines);
+    else if (meta.kind === 'bich' || meta.kind === 'skill_realm') el = renderBichCard(meta, lines);
+    else el = renderGenericCard(meta, lines);
+    if (el && el.setAttribute) el.setAttribute('data-kind', meta.kind);
+    return el;
+  }
+
+  const SKIP_TAGS = new Set(['DETAILS', 'PRE', 'CODE', 'SCRIPT', 'STYLE', 'TEXTAREA', 'TABLE', 'UL', 'OL', 'P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
+  const BLOCK_CHILD_TAGS = new Set(['P', 'DIV', 'UL', 'OL', 'SECTION', 'ARTICLE', 'BLOCKQUOTE', 'DETAILS', 'PRE', 'STORY_SCENE', 'LOCATOR']);
+
+  function isContainerToRecurse(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const tag = el.tagName;
+    if (SKIP_TAGS.has(tag) || el.classList?.contains('lhnv-card') || el.classList?.contains('lhnv-time-bar')) return false;
+    if (tag === 'STORY_SCENE' || tag.includes('-') || tag.includes('_')) return true;
+    for (const ch of el.children) {
+      if (BLOCK_CHILD_TAGS.has(ch.tagName) || ch.tagName.includes('-') || ch.tagName.includes('_')) return true;
+    }
+    return false;
+  }
+
+  function isContinuationNode(node, meta) {
+    if (!node || node.nodeType !== 1) return false;
+    const tag = node.tagName;
+    if (tag === 'DETAILS' || tag === 'PRE' || tag === 'CODE' || tag === 'LOCATOR' || node.classList?.contains('lhnv-card') || node.classList?.contains('lhnv-time-bar')) return false;
+    if (tag === 'OL' || tag === 'UL') {
+      return !!meta && meta.kind !== 'time' && meta.kind !== 'stage_out';
+    }
+    const lines = elToLines(node);
+    if (!lines.length) return false;
+    const first = lines[0];
+    const headM = first.match(BLOCK_HEAD_RE);
+    if (headM) {
+      // Inline sub-blocks allowed inside Combat / Growth blocks
+      return /Thông tin khai chiến|Kiểm định trưởng thành bổ sung/i.test(headM[1]);
+    }
+    if (meta && meta.kind !== 'time' && meta.kind !== 'stage_out' && /^\[[^\]\n:：]{2,42}\](?:\s*[:：]|$)/.test(first)) {
+      return true;
+    }
+    return /^Rớt\s*rương\b[^:：\n]{0,80}?[:：]|^([^:：\n]{1,36}?)\s*[:：]|^[1-4]\.\s*|^•\s*|^-\s+|^🎲|^(?:HP|EP)(?:\s*\([^)]+\)|\s+của\s+[^:：\n]{1,32})?\s*[:：]/i.test(first);
+  }
+
+  function upgradeLegacyDivs(mesText) {
+    const legacyDivs = [...mesText.querySelectorAll('div[style*="border-left"]')].filter(
+      (div) => !div.closest('.lhnv-card, .lhnv-time-bar, details')
+    );
+    for (const div of legacyDivs) {
+      const lines = elToLines(div);
+      if (!lines.length) continue;
+      const hm = lines[0].match(BLOCK_HEAD_RE);
+      if (!hm) continue;
+      const bodyLines = hm[2] && hm[2].trim() ? [hm[2].trim(), ...lines.slice(1)] : lines.slice(1);
+      const el = buildCardElement(hm[1], bodyLines);
+      if (el) div.replaceWith(el);
+    }
+  }
+
+  function upgradePlainBlocks(container) {
+    const children = [...container.childNodes];
+    for (let i = 0; i < children.length; i++) {
+      const node = children[i];
+      if (!node || !node.parentNode) continue;
+      if (node.nodeType === 1) {
+        const tag = node.tagName;
+        if (tag === 'DETAILS' || tag === 'PRE' || tag === 'CODE' || tag === 'SCRIPT' || tag === 'STYLE' || tag === 'LOCATOR' || node.classList?.contains('lhnv-card') || node.classList?.contains('lhnv-time-bar')) continue;
+        if (isContainerToRecurse(node)) {
+          upgradePlainBlocks(node);
+          continue;
+        }
+      }
+      const lines = node.nodeType === 1 ? elToLines(node) : String(node.textContent || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      if (!lines.length) continue;
+
+      const hm = lines[0].match(BLOCK_HEAD_RE);
+      if (!hm) continue;
+      const meta = detectMeta(hm[1]);
+      if (!meta) continue;
+
+      const bodyLines = [];
+      if (hm[2] && hm[2].trim()) bodyLines.push(hm[2].trim());
+      for (let k = 1; k < lines.length; k++) {
+        const subM = lines[k].match(BLOCK_HEAD_RE);
+        if (subM && detectMeta(subM[1]) && !/Thông tin khai chiến|Kiểm định trưởng thành bổ sung/i.test(subM[1])) {
+          // Single <p> contains multiple 【...】 blocks? Let's split inline cleanly!
+          const rebuilt = [];
+          let curHead = hm[1];
+          let curLines = [];
+          for (const ln of [hm[2]?.trim(), ...lines.slice(1)].filter(Boolean)) {
+            const sm = ln.match(BLOCK_HEAD_RE);
+            if (sm && detectMeta(sm[1]) && !/Thông tin khai chiến|Kiểm định trưởng thành bổ sung/i.test(sm[1])) {
+              const cardEl = buildCardElement(curHead, curLines);
+              if (cardEl) rebuilt.push(cardEl);
+              curHead = sm[1];
+              curLines = sm[2]?.trim() ? [sm[2].trim()] : [];
+            } else {
+              curLines.push(ln);
+            }
+          }
+          const lastEl = buildCardElement(curHead, curLines);
+          if (lastEl) rebuilt.push(lastEl);
+          if (rebuilt.length) {
+            const frag = D.createDocumentFragment();
+            rebuilt.forEach((x) => frag.appendChild(x));
+            node.replaceWith(frag);
+          }
+          bodyLines.length = 0;
+          break;
+        }
+        bodyLines.push(lines[k]);
+      }
+      if (!node.parentNode) continue;
+
+      const consumed = [node];
+      const pendingWs = [];
+      let j = i + 1;
+      while (j < children.length) {
+        const cand = children[j];
+        if (cand.nodeType === 3 && !String(cand.textContent || '').trim()) {
+          pendingWs.push(cand);
+          j++;
+          continue;
+        }
+        if (isContinuationNode(cand, meta)) {
+          bodyLines.push(...elToLines(cand));
+          while (pendingWs.length) consumed.push(pendingWs.shift());
+          consumed.push(cand);
+          j++;
+          continue;
+        }
+        break;
+      }
+
+      if (!bodyLines.length && meta.kind !== 'stage_out') continue;
+      const built = buildCardElement(hm[1], bodyLines);
+      if (!built) continue;
+      node.replaceWith(built);
+      for (let k = 1; k < consumed.length; k++) consumed[k].remove();
+      i = j - pendingWs.length - 1;
+    }
+  }
+
+  let isGenerating = false;
+  let genStartedAt = 0;
+  let scanTimer = null;
+  let mo = null;
+  let observedChatEl = null;
+  const stops = [];
+  let seen = new WeakMap();
+
+  function isReallyGenerating() {
+    if (!isGenerating) return false;
+    try {
+      const stopBtn = D.getElementById('mes_stop');
+      if (stopBtn) {
+        const cs = HOST_W.getComputedStyle ? HOST_W.getComputedStyle(stopBtn) : null;
+        if (stopBtn.offsetParent !== null && (!cs || cs.display !== 'none')) return true;
+      }
+    } catch {}
+    if (Date.now() - genStartedAt > 1500) {
+      isGenerating = false;
+      genStartedAt = 0;
+      return false;
+    }
+    return true;
+  }
+
+  function processMessageEl(mes, force = false) {
+    if (!mes) return;
+    const mesText = mes.querySelector?.('.mes_text');
+    if (!mesText) return;
+    const sig = mesText.querySelectorAll('*').length + ':' + (mesText.textContent || '').length + ':' + mesText.querySelectorAll('.lhnv-card,.lhnv-time-bar').length;
+    if (!force && seen.get(mesText) === sig) return;
+    ensureStyle();
+    upgradeLegacyDivs(mesText);
+    upgradePlainBlocks(mesText);
+    if (mo) { try { mo.takeRecords(); } catch {} }
+    seen.set(mesText, mesText.querySelectorAll('*').length + ':' + (mesText.textContent || '').length + ':' + mesText.querySelectorAll('.lhnv-card,.lhnv-time-bar').length);
+  }
+
+  function ensureObserver() {
+    const chatEl = D.getElementById('chat');
+    if (!chatEl) return;
+    if (mo && observedChatEl === chatEl) return;
+    if (mo) { try { mo.disconnect(); } catch {} mo = null; }
+    const MO = HOST_W.MutationObserver || (typeof MutationObserver !== 'undefined' ? MutationObserver : null);
+    if (MO) {
+      mo = new MO(() => {
+        if (!isReallyGenerating()) scheduleScan(60);
+      });
+      mo.observe(chatEl, { childList: true, subtree: true });
+      observedChatEl = chatEl;
+    }
+  }
+
+  function scanAll() {
+    if (isReallyGenerating()) return;
+    ensureObserver();
+    const chatEl = D.getElementById('chat');
+    if (!chatEl) return;
+    const list = chatEl.querySelectorAll('.mes:not([is_user="true"])');
+    for (const mes of list) processMessageEl(mes);
+  }
+
+  function forceRescan() {
+    isGenerating = false;
+    genStartedAt = 0;
+    seen = new WeakMap();
+    ensureStyle();
+    ensureObserver();
+    const chatEl = D.getElementById('chat');
+    if (!chatEl) return 0;
+    const list = chatEl.querySelectorAll('.mes:not([is_user="true"])');
+    for (const mes of list) processMessageEl(mes, true);
+    return list.length;
+  }
+
+  function scheduleScan(delay = 40) {
+    if (scanTimer) clearTimeout(scanTimer);
+    scanTimer = setTimeout(() => {
+      scanTimer = null;
+      scanAll();
+    }, delay);
+  }
+
+  function bindEvents() {
+    const E = typeof tavern_events !== 'undefined' && tavern_events ? tavern_events : {};
+    const on = (ev, fn) => {
+      if (!ev || typeof eventOn !== 'function') return;
+      try {
+        const ret = eventOn(ev, fn);
+        if (ret && typeof ret.stop === 'function') stops.push(() => ret.stop());
+      } catch {}
+    };
+
+    on(E.GENERATION_STARTED || 'generation_started', (type, _opts, dryRun) => {
+      if (dryRun || type === 'quiet') return;
+      isGenerating = true;
+      genStartedAt = Date.now();
+    });
+    on(E.GENERATION_ENDED || 'generation_ended', () => { isGenerating = false; genStartedAt = 0; scheduleScan(30); });
+    on(E.GENERATION_STOPPED || 'generation_stopped', () => { isGenerating = false; genStartedAt = 0; scheduleScan(30); });
+    on(E.MESSAGE_RECEIVED || 'message_received', () => { isGenerating = false; genStartedAt = 0; scheduleScan(40); });
+    on(E.CHARACTER_MESSAGE_RENDERED || 'character_message_rendered', () => { isGenerating = false; genStartedAt = 0; scheduleScan(20); });
+    on(E.MESSAGE_UPDATED || 'message_updated', () => scheduleScan(20));
+    on(E.MESSAGE_EDITED || 'message_edited', () => scheduleScan(20));
+    on(E.MESSAGE_SWIPED || 'message_swiped', () => scheduleScan(40));
+    on(E.MORE_MESSAGES_LOADED || 'more_messages_loaded', () => scheduleScan(40));
+    on(E.CHAT_CHANGED || 'chat_changed', () => { isGenerating = false; genStartedAt = 0; syncChatParkTheme(); scheduleScan(80); });
+    try {
+      const mvuObj = typeof Mvu !== 'undefined' ? Mvu : HOST_W.Mvu;
+      if (mvuObj?.events?.VARIABLE_UPDATE_ENDED) {
+        on(mvuObj.events.VARIABLE_UPDATE_ENDED, () => scheduleScan(80));
+      }
+    } catch {}
+
+    const onBichClick = (e) => {
+      const btn = e?.target && typeof e.target.closest === 'function' ? e.target.closest('.lhnv-bich-opt') : null;
+      if (!btn) return;
+      e.preventDefault?.();
+      e.stopPropagation?.();
+      const num = btn.getAttribute('data-bich-num')
+        || btn.querySelector?.('.lhnv-bich-opt-num')?.textContent?.trim()
+        || '';
+      const titleEl = btn.querySelector?.('.lhnv-bich-opt-title');
+      const titleSpans = titleEl ? titleEl.querySelectorAll?.('span') : null;
+      const name = btn.getAttribute('data-bich-name')
+        || (titleSpans && titleSpans.length > 1 ? titleSpans[titleSpans.length - 1].textContent?.trim() : '')
+        || '';
+      if (!num && !name) return;
+      const grid = btn.closest?.('.lhnv-bich-grid');
+      if (grid && typeof grid.querySelectorAll === 'function') {
+        grid.querySelectorAll('.lhnv-bich-opt.is-picked').forEach((el) => el.classList?.remove('is-picked'));
+      }
+      const toastTitle = btn.getAttribute('data-bich-toast') || '';
+      btn.classList?.add('is-picked');
+      chooseBichOption(num, name, toastTitle);
+    };
+    D.addEventListener('click', onBichClick, true);
+    stops.push(() => { try { D.removeEventListener('click', onBichClick, true); } catch {} });
+
+    ensureObserver();
+  }
+
+  const stopFn = function () {
+    if (scanTimer) { clearTimeout(scanTimer); scanTimer = null; }
+    if (mo) { try { mo.disconnect(); } catch {} mo = null; }
+    observedChatEl = null;
+    try { delete HOST_W.__lhnvBeautifierRescan; } catch {}
+    try { delete SELF_W.__lhnvBeautifierRescan; } catch {}
+    while (stops.length) {
+      try { stops.pop()(); } catch {}
+    }
+  };
+  const testApi = { processMessageEl, scanAll, forceRescan, buildCardElement, elToLines };
+
+  HOST_W.__lhnvBeautifierStop = stopFn;
+  SELF_W.__lhnvBeautifierStop = stopFn;
+  HOST_W.__lhnvBeautifierRescan = forceRescan;
+  SELF_W.__lhnvBeautifierRescan = forceRescan;
+  HOST_W.__lhnvBeautifierTest = testApi;
+  SELF_W.__lhnvBeautifierTest = testApi;
+
+
+  // ---------- đồng bộ giao diện 6 Lạc Viên cho khối thông báo trong chat ----------
+  function normalizeParkKey(raw) {
+    const s = String(raw || '').trim().toLowerCase();
+    if (!s || s === 'default' || s === 'custom' || s.indexOf('tùy chỉnh') !== -1 || s.indexOf('vui lòng') !== -1 || s.indexOf('đang chờ') !== -1) return 'default';
+    if (s === 'luanhoi' || s.indexOf('luân hồi') !== -1 || s.indexOf('luan hoi') !== -1) return 'luanhoi';
+    if (s === 'thanhvuc' || s.indexOf('thánh vực') !== -1 || s.indexOf('thanh vuc') !== -1) return 'thanhvuc';
+    if (s === 'thuvong' || s.indexOf('thủ vọng') !== -1 || s.indexOf('thu vong') !== -1) return 'thuvong';
+    if (s === 'thanhquang' || s.indexOf('thánh quang') !== -1 || s.indexOf('thanh quang') !== -1) return 'thanhquang';
+    if (s === 'tuvong' || s.indexOf('tử vong') !== -1 || s.indexOf('tu vong') !== -1) return 'tuvong';
+    if (s === 'thienkhai' || s.indexOf('thiên khải') !== -1 || s.indexOf('thien khai') !== -1) return 'thienkhai';
+    return 'default';
+  }
+  function resolveFallbackParkKey() {
+    try {
+      const mode = (HOST_W.localStorage || SELF_W.localStorage)?.getItem('lhlv-lacan-mode:v2');
+      if (mode === 'default') return 'default';
+    } catch {}
+    try {
+      if (HOST_W.__LHLV_EFFECTIVE_THEME) return normalizeParkKey(HOST_W.__LHLV_EFFECTIVE_THEME);
+    } catch {}
+    try {
+      const ctx = HOST_W.SillyTavern?.getContext?.();
+      const chat = Array.isArray(ctx?.chat) ? ctx.chat : [];
+      for (let i = 0; i < Math.min(chat.length, 6); i++) {
+        const raw = String(chat[i]?.mes || chat[i]?.message || '');
+        const mm = raw.match(/>\s*Lạc Viên Trực Thuộc\s*[:：]\s*([^\n<]+)/);
+        if (mm && mm[1] && !/Vui lòng|Đang chờ/i.test(mm[1])) return normalizeParkKey(mm[1]);
+      }
+      const last = chat[chat.length - 1];
+      const sw = Number.isInteger(last?.swipe_id) ? last.swipe_id : 0;
+      const mv = Array.isArray(last?.variables) ? (last.variables[sw] || last.variables[0]) : null;
+      const p = mv?.stat_data?.['Nhân vật chính']?.['Thông tin cơ bản']?.['Lạc Viên trực thuộc'];
+      if (p) return normalizeParkKey(p);
+    } catch {}
+    return 'default';
+  }
+  function syncChatParkTheme(explicitKey) {
+    try {
+      const key = explicitKey ? normalizeParkKey(explicitKey) : resolveFallbackParkKey();
+      D.documentElement.setAttribute('data-lhnv-chat-park', key);
+      const artMap = HOST_W.__LHLV_PARK_ART || HOST_W.__LHNV_PARK_ART || null;
+      const artUrl = (key !== 'default' && artMap && artMap[key]) ? artMap[key] : '';
+      D.documentElement.style.setProperty('--lhnv-chat-emblem', artUrl ? ('url("' + artUrl + '")') : 'none');
+    } catch {}
+  }
+  const onThemeSyncEv = (e) => { syncChatParkTheme(e?.detail?.themeKey || ''); };
+  try {
+    HOST_W.addEventListener('lhlv-theme-changed', onThemeSyncEv);
+    HOST_W.addEventListener('lhnv-park-changed', onThemeSyncEv);
+    stops.push(() => {
+      try { HOST_W.removeEventListener('lhlv-theme-changed', onThemeSyncEv); } catch {}
+      try { HOST_W.removeEventListener('lhnv-park-changed', onThemeSyncEv); } catch {}
+    });
+  } catch {}
+
+  ensureStyle();
+  syncChatParkTheme();
+  bindEvents();
+  scheduleScan(50);
+})();
+
+// LHNV-REMOTE-END
