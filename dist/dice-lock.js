@@ -1,4 +1,4 @@
-// LHNV-REMOTE dice-lock.js 7.8.1
+// LHNV-REMOTE dice-lock.js 7.8.2
 // ═══════════════════════════════════════════════════════════════
 // Khóa Xúc Xắc d100 v4 — Luân Hồi Lạc Viên
 // - Gieo 12 viên/kho (P: Người chơi / N: Trung lập & Thế giới / E: Địch) bằng crypto.getRandomValues
@@ -1434,13 +1434,8 @@ function auditReply(messageId) {
   }
 
   if (uniq.length) {
-    toastr.error(uniq.join('<br>'), '🎲 Xúc xắc / Toán phán định bị sai', { timeOut: 0, extendedTimeOut: 0, escapeHtml: false });
     console.warn('[Khóa Xúc Xắc v4] tin nhắn', messageId, uniq, 'kho gốc:', diceLine);
   } else {
-    const pUsed = [...new Set(bodyUse.filter((u) => u.side === 'P').map((u) => 'P' + u.idx))].length;
-    const nUsed = [...new Set(bodyUse.filter((u) => u.side === 'N').map((u) => 'N' + u.idx))].length;
-    const eUsed = [...new Set(bodyUse.filter((u) => u.side === 'E').map((u) => 'E' + u.idx))].length;
-    toastr.info(`Khớp 100% (dùng ${pUsed}P / ${nUsed}N / ${eUsed}E)<br><small>${diceLine}</small>`, '🎲 Trọng tài xúc xắc v4', { timeOut: 4000, escapeHtml: false });
     console.info(`[Khóa Xúc Xắc v4] tin nhắn ${messageId}: chính văn ${bodyUse.length} lần dùng, 5 tầng khớp 100%`);
   }
 }
