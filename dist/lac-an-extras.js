@@ -1,4 +1,4 @@
-// LHNV-REMOTE lac-an-extras.js 7.9.0
+// LHNV-REMOTE lac-an-extras.js 7.9.1
 (()=>{"use strict";var VERSION='1.4.0-lhlv-extras-zod';var VAR_KEY='lhlv_shop_v1';var LS_SHOP_KEY='lhlv_shop_state_v1';var VAR_WORLD_KEY='lhlv_world_select_v1';var LS_WORLD_KEY='lhlv_world_state_v1';var VAR_ARENA_KEY='lhlv_arena_v1';var LS_ARENA_KEY='lhlv_arena_state_v1';var MAX_ARENA_FIGHTERS=50;var API_CFG_KEY='lhlv_extra_api_cfg_v1';function resolveHost(){if(typeof window==='undefined'){return{win:globalThis,doc:globalThis.document||null,inST:false,standalone:true,};}
 var w=window;var depth=0;while(w.parent&&w.parent!==w&&depth<5){try{void w.parent.document;w=w.parent;depth++;}catch(e){break;}}
 var ownInST=!!(window.SillyTavern&&typeof window.SillyTavern.getContext==='function');var own={win:window,doc:typeof document!=='undefined'?document:(window.document||null),inST:ownInST,standalone:!ownInST,};try{if(w&&w.document&&w.document.body){var inST=!!(w.SillyTavern&&typeof w.SillyTavern.getContext==='function');if(w!==window||inST){return{win:w,doc:w.document,inST:inST,standalone:!inST&&w===window};}
