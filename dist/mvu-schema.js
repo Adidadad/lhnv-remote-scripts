@@ -1,4 +1,4 @@
-// LHNV-REMOTE mvu-schema.js 7.9.1
+// LHNV-REMOTE mvu-schema.js 7.10.0
 // mvu-schema.js — Luân Hồi Lạc Viên · MVU Schema chuẩn hóa (v2.1 — Hardened Zod v4)
 
 let registerMvuSchema;

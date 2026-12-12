@@ -1,4 +1,4 @@
-// LHNV-REMOTE workshop.js 7.9.1
+// LHNV-REMOTE workshop.js 7.10.0
 // ═══════════════════════════════════════════════════════════════════════════
 // Xưởng Sáng Tạo Lạc Viên · Quản lý gói mở rộng cục bộ & cầu nối Web Workshop
 // Phiên bản: 1.2.1 | Cho: Luân Hồi Lạc Viên
