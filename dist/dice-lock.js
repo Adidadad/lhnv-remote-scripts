@@ -1,4 +1,4 @@
-// LHNV-REMOTE dice-lock.js 7.10.4
+// LHNV-REMOTE dice-lock.js 7.11.0
 // ═══════════════════════════════════════════════════════════════
 // Khóa Xúc Xắc d100 v4 — Luân Hồi Lạc Viên
 // - Gieo 12 viên/kho (P: Người chơi / N: Trung lập & Thế giới / E: Địch) bằng crypto.getRandomValues
@@ -588,7 +588,7 @@ function computePlayerLockLine() {
       out += `\n[Cảnh báo Bích chướng ĐÃ KHÓA Ô — CẤM xuất thưởng mới cho mốc/thuộc tính đã khóa] ${lockedNotes.join(' | ')}`;
     }
     if (pendingBarriers.length) {
-      out += `\n[Kích hoạt Bích Chướng ĐÃ KHÓA — XUẤT BẢNG CHỌN NGAY] ${pendingBarriers.join(' ; ')} | Bắt buộc xuất 【Thưởng Bích Chướng Thuộc Tính】 4 hướng ngang sức (1–2 hiệu quả rõ số; CẤM báo trước trần 4 ô). Nếu Main đòi lấy >1/hết → cấp tối đa số ô còn trống, đốt trước các ô mốc kế (20→50→80→150), chỉ cảnh báo lạnh khóa ô tương lai SAU KHI chọn, ghi đủ vào state_note dạng "Buff đặc tính (Vĩnh viễn · C/B/A/S)".`;
+      out += `\n[Kích hoạt Bích Chướng ĐÃ KHÓA — XUẤT BẢNG CHỌN NGAY] ${pendingBarriers.join(' ; ')} | Bắt buộc xuất 【Thưởng Bích Chướng Thuộc Tính】 4 hướng ngang sức (1–2 hiệu quả rõ số; CẤM báo trước trần 4 ô). Nếu Main đòi lấy >1/hết → cấp tối đa số ô còn trống, đốt trước các ô mốc kế (20→50→80→150), chỉ cảnh báo lạnh khóa ô tương lai SAU KHI chọn, nêu rõ tên & hiệu quả định lượng của Buff đặc tính (Vĩnh viễn · C/B/A/S) trong chính văn để MVU cập nhật.`;
     }
 
     const charDb = sd?.['Hồ sơ nhân vật'];

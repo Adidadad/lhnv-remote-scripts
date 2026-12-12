@@ -1,4 +1,4 @@
-// LHNV-REMOTE chest-gacha.js 7.10.4
+// LHNV-REMOTE chest-gacha.js 7.11.0
 // ═══════════════════════════════════════════════════════════════
 // Mở Rương Báu Lạc Viên v1.0.0 — Luân Hồi Lạc Viên
 // - Hoạt động độc lập 100% qua Nút bấm & tự gắn nóng vào __LHLV_EXTRA_HUB__ (nếu có)
@@ -1011,7 +1011,7 @@
     var lines = [
       'CHẾ ĐỘ: MỞ RƯƠNG BÁU ĐÃ KHÓA KẾT QUẢ TỪ UI (CẤM tự roll lại bằng kho lhlv_dice):',
       'Vị giai Khế Ước Giả: ' + pTier.label + ' | May Mắn áp dụng: ' + effectiveLuck + (tempBuff > 0 ? ' (đã cộng +' + tempBuff + ' buff tạm)' : '') + ' | Bậc: ' + tier.name + ' | Chớp Sáng: ' + tier.flashRate + '% (Ngưỡng ≥ ' + tier.flashThresh + ')' + (tier.mutateRate > 0 ? ' | Đột Biến: ' + tier.mutateRate + '% (Ngưỡng ≥ ' + tier.mutateThresh + ')' : ''),
-      'Số rương mở trong lượt: ' + results.length + ' rương. Bắt buộc tuân thủ nguyên tắc 70%–80% vật phẩm khớp chặt [Nguồn Gốc Kẻ Địch + Nguồn Gốc Thế Giới + Mô Tả Rương] (trừ May Mắn >= 150 Tâm Tưởng Sự Thành) và xuất <state_note> xóa đúng rương + thêm đồ/tiền.',
+      'Số rương mở trong lượt: ' + results.length + ' rương. Bắt buộc tuân thủ nguyên tắc 70%–80% vật phẩm khớp chặt [Nguồn Gốc Kẻ Địch + Nguồn Gốc Thế Giới + Mô Tả Rương] (trừ May Mắn >= 150 Tâm Tưởng Sự Thành) và ghi rõ tên rương đã mở cùng toàn bộ vật phẩm/tiền tệ nhận được trong chính văn để MVU cập nhật.',
       'QUY TẮC SÀN CHỚP SÁNG & KHÓA VỊ GIAI: Khi rương nổ ✨ CHỚP SÁNG / ⚡ ĐỘT BIẾN, CẤM chỉ cho phôi/nguyên liệu vụn hay bình thuốc thường — bắt buộc có ít nhất 1 Trang bị hoàn chỉnh (đủ Vị trí trang bị + chỉ số + 2–3 Phụ tố thực chiến) hoặc 1 Quyển Kỹ Năng / Huyết Thống / Thiên Phú / Đạo Cụ Cực Phẩm đúng [Phẩm chốt] & [Vị giai]. Với rương có [KHÓA CỨNG VỊ GIAI], tuyệt đối KHÔNG sinh đồ/chỉ số vượt khung ' + pTier.label + '.' + lhtRuleSuffix
     ];
     for (var i = 0; i < results.length; i++) {
@@ -1048,7 +1048,7 @@
     var lines = [
       'CHẾ ĐỘ: BÁN THẲNG RƯƠNG BÁU ĐÃ KHÓA GIÁ TỪ UI:',
       'Tổng thu dự kiến: +' + fmtNum(sellPlan.totalLvt) + ' Lạc Viên Tệ' + (sellPlan.totalLht > 0 ? (', +' + fmtNum(sellPlan.totalLht) + ' Linh hồn Tệ') : '') + '.',
-      'Xuất <state_note> trừ đúng số lượng rương bên dưới khỏi [Kho rương báu] và cộng đúng số tiền vào tài khoản:'
+      'Ghi rõ tên/số lượng rương đã bán và tổng tiền nhận được trong chính văn để MVU trừ đúng khỏi [Kho rương báu] và cộng tiền:'
     ];
     sellPlan.items.forEach(function (it, idx) {
       lines.push((idx + 1) + '. [' + it.chest.name + '] ×' + it.qty + ' (' + it.chest.rarity + ' · ' + it.chest.type + ') → +' + fmtNum(it.totalPrice) + ' ' + it.currency);
