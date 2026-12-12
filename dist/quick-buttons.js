@@ -1,4 +1,4 @@
-// LHNV-REMOTE quick-buttons.js 7.10.2
+// LHNV-REMOTE quick-buttons.js 7.10.3
 // =========================================================================
 // Bộ phân tích thư viện thế giới & Khóa Xổ Số Thế Giới (PRNG phần cứng JS)
 // - Hỗ trợ tất cả 10 entry kho thế giới (dù entry kho đặt enabled:false để tiết kiệm ~40K token)

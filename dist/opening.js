@@ -1,4 +1,4 @@
-// LHNV-REMOTE opening.js 7.10.2
+// LHNV-REMOTE opening.js 7.10.3
 // Mở Đầu Luân Hồi Lạc Viên v4.1 (Lục Đại Lạc Viên · 6 Ấn Ký Gốc + Remote Worldbook 3-Way Merge)
 // - Nhúng offline 6 ấn ký chính thức (Wheel of Fortune, Justiciar, Door, Sun, Everlasting, Mother) làm ảnh nền & huy hiệu nút chọn.
 // - Bảng màu toàn cục (Landing + Setup + Kho Bản Lưu + Radar) đồng bộ sắc độ thực tế từng ấn ký gốc.
@@ -2935,10 +2935,25 @@ textarea {
 }
 
 .stat-bar-track {
+  position: relative;
   width: 100%;
-  height: 4px;
+  height: 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  overflow: visible;
+}
+.stat-bar-track::before {
+  content: '';
+  position: absolute;
+  inset: -9px 0;
+}
+.stat-bar-rail {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
   overflow: hidden;
 }
 .stat-bar-fill {
@@ -2949,6 +2964,29 @@ textarea {
   background: linear-gradient(90deg, var(--accent) 0%, var(--accent-bright) 55%, var(--gold-bright) 100%);
   transition: transform 0.18s var(--ease);
   will-change: transform;
+}
+.stat-bar-thumb {
+  position: absolute;
+  top: 50%;
+  left: 0%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--gold-bright);
+  border: 1.5px solid var(--accent-bright);
+  box-shadow: 0 0 8px var(--glow-a);
+  pointer-events: none;
+  transition: left 0.18s var(--ease), transform 0.14s var(--ease), box-shadow 0.14s var(--ease);
+}
+.stat-bar-track:hover .stat-bar-thumb,
+.stat-bar-track.is-dragging .stat-bar-thumb {
+  transform: translate(-50%, -50%) scale(1.28);
+  box-shadow: 0 0 12px var(--gold-bright);
+}
+.stat-bar-track.is-dragging .stat-bar-fill,
+.stat-bar-track.is-dragging .stat-bar-thumb {
+  transition: none;
 }
 
 .radar-wrap {
@@ -2967,6 +3005,12 @@ textarea {
   max-width: 230px;
   height: auto;
   display: block;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+#statRadar.is-dragging {
+  cursor: grabbing;
 }
 .radar-ring {
   fill: none;
@@ -2986,17 +3030,32 @@ textarea {
   stroke-width: 2;
   stroke-linejoin: round;
   filter: drop-shadow(0 0 6px var(--glow-a));
+  pointer-events: none;
 }
 .radar-dot {
   fill: var(--gold-bright);
   stroke: var(--accent-bright);
   stroke-width: 1.5;
+  cursor: pointer;
+  transition: r 0.14s var(--ease), filter 0.14s var(--ease);
+}
+.radar-dot.is-active {
+  filter: drop-shadow(0 0 6px var(--gold-bright));
 }
 .radar-lbl {
   fill: var(--ink-dim);
   font-size: 10.5px;
   font-family: var(--sans);
   font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+.radar-hint {
+  font-size: 10.5px;
+  color: var(--ink-dim);
+  opacity: 0.72;
+  margin-top: 2px;
+  text-align: center;
 }
 .radar-val {
   fill: var(--gold-bright);
@@ -3690,7 +3749,7 @@ textarea {
                 <button class="step-btn" type="button" data-stat="con" data-step="1" aria-label="Tăng Thể Chất">+</button>
               </div>
             </div>
-            <div class="stat-bar-track"><div class="stat-bar-fill" id="barCon"></div></div>
+            <div class="stat-bar-track" data-stat="con" role="slider" aria-label="Thanh kéo Thể Chất" aria-valuemin="0" aria-valuemax="20" aria-valuenow="0"><div class="stat-bar-rail"><div class="stat-bar-fill" id="barCon"></div></div><span class="stat-bar-thumb" id="thumbCon"></span></div>
           </div>
 
           <div class="attribute-row" id="rowStr">
@@ -3702,7 +3761,7 @@ textarea {
                 <button class="step-btn" type="button" data-stat="str" data-step="1" aria-label="Tăng Sức Mạnh">+</button>
               </div>
             </div>
-            <div class="stat-bar-track"><div class="stat-bar-fill" id="barStr"></div></div>
+            <div class="stat-bar-track" data-stat="str" role="slider" aria-label="Thanh kéo Sức Mạnh" aria-valuemin="0" aria-valuemax="20" aria-valuenow="0"><div class="stat-bar-rail"><div class="stat-bar-fill" id="barStr"></div></div><span class="stat-bar-thumb" id="thumbStr"></span></div>
           </div>
 
           <div class="attribute-row" id="rowAgi">
@@ -3714,7 +3773,7 @@ textarea {
                 <button class="step-btn" type="button" data-stat="agi" data-step="1" aria-label="Tăng Mẫn Tiệp">+</button>
               </div>
             </div>
-            <div class="stat-bar-track"><div class="stat-bar-fill" id="barAgi"></div></div>
+            <div class="stat-bar-track" data-stat="agi" role="slider" aria-label="Thanh kéo Mẫn Tiệp" aria-valuemin="0" aria-valuemax="20" aria-valuenow="0"><div class="stat-bar-rail"><div class="stat-bar-fill" id="barAgi"></div></div><span class="stat-bar-thumb" id="thumbAgi"></span></div>
           </div>
 
           <div class="attribute-row" id="rowInt">
@@ -3726,7 +3785,7 @@ textarea {
                 <button class="step-btn" type="button" data-stat="int" data-step="1" aria-label="Tăng Trí Tuệ">+</button>
               </div>
             </div>
-            <div class="stat-bar-track"><div class="stat-bar-fill" id="barInt"></div></div>
+            <div class="stat-bar-track" data-stat="int" role="slider" aria-label="Thanh kéo Trí Tuệ" aria-valuemin="0" aria-valuemax="20" aria-valuenow="0"><div class="stat-bar-rail"><div class="stat-bar-fill" id="barInt"></div></div><span class="stat-bar-thumb" id="thumbInt"></span></div>
           </div>
 
           <div class="attribute-row" id="rowCha">
@@ -3738,7 +3797,7 @@ textarea {
                 <button class="step-btn" type="button" data-stat="cha" data-step="1" aria-label="Tăng Mị Lực">+</button>
               </div>
             </div>
-            <div class="stat-bar-track"><div class="stat-bar-fill" id="barCha"></div></div>
+            <div class="stat-bar-track" data-stat="cha" role="slider" aria-label="Thanh kéo Mị Lực" aria-valuemin="0" aria-valuemax="20" aria-valuenow="0"><div class="stat-bar-rail"><div class="stat-bar-fill" id="barCha"></div></div><span class="stat-bar-thumb" id="thumbCha"></span></div>
           </div>
 
           <div class="attribute-row" id="rowLuk">
@@ -3750,7 +3809,7 @@ textarea {
                 <button class="step-btn" type="button" data-stat="luk" data-step="1" aria-label="Tăng May Mắn">+</button>
               </div>
             </div>
-            <div class="stat-bar-track"><div class="stat-bar-fill" id="barLuk"></div></div>
+            <div class="stat-bar-track" data-stat="luk" role="slider" aria-label="Thanh kéo May Mắn" aria-valuemin="0" aria-valuemax="20" aria-valuenow="0"><div class="stat-bar-rail"><div class="stat-bar-fill" id="barLuk"></div></div><span class="stat-bar-thumb" id="thumbLuk"></span></div>
           </div>
         </div>
 
@@ -3767,19 +3826,20 @@ textarea {
             <line class="radar-axis" x1="110" y1="110" x2="49.38" y2="145" />
             <line class="radar-axis" x1="110" y1="110" x2="49.38" y2="75" />
             <polygon id="radarPoly" points="110,110 110,110 110,110 110,110 110,110 110,110" />
-            <circle class="radar-dot" id="dotCon" cx="110" cy="110" r="3" />
-            <circle class="radar-dot" id="dotStr" cx="110" cy="110" r="3" />
-            <circle class="radar-dot" id="dotAgi" cx="110" cy="110" r="3" />
-            <circle class="radar-dot" id="dotInt" cx="110" cy="110" r="3" />
-            <circle class="radar-dot" id="dotCha" cx="110" cy="110" r="3" />
-            <circle class="radar-dot" id="dotLuk" cx="110" cy="110" r="3" />
-            <text class="radar-lbl" x="110" y="24" text-anchor="middle">Thể <tspan class="radar-val" id="radValCon">0</tspan></text>
-            <text class="radar-lbl" x="178" y="72" text-anchor="start">Lực <tspan class="radar-val" id="radValStr">0</tspan></text>
-            <text class="radar-lbl" x="178" y="153" text-anchor="start">Mẫn <tspan class="radar-val" id="radValAgi">0</tspan></text>
-            <text class="radar-lbl" x="110" y="201" text-anchor="middle">Trí <tspan class="radar-val" id="radValInt">0</tspan></text>
-            <text class="radar-lbl" x="42" y="153" text-anchor="end">Mị <tspan class="radar-val" id="radValCha">0</tspan></text>
-            <text class="radar-lbl" x="42" y="72" text-anchor="end">May <tspan class="radar-val" id="radValLuk">0</tspan></text>
+            <circle class="radar-dot" id="dotCon" data-stat="con" cx="110" cy="110" r="4" />
+            <circle class="radar-dot" id="dotStr" data-stat="str" cx="110" cy="110" r="4" />
+            <circle class="radar-dot" id="dotAgi" data-stat="agi" cx="110" cy="110" r="4" />
+            <circle class="radar-dot" id="dotInt" data-stat="int" cx="110" cy="110" r="4" />
+            <circle class="radar-dot" id="dotCha" data-stat="cha" cx="110" cy="110" r="4" />
+            <circle class="radar-dot" id="dotLuk" data-stat="luk" cx="110" cy="110" r="4" />
+            <text class="radar-lbl" data-stat="con" x="110" y="24" text-anchor="middle">Thể <tspan class="radar-val" id="radValCon">0</tspan></text>
+            <text class="radar-lbl" data-stat="str" x="178" y="72" text-anchor="start">Lực <tspan class="radar-val" id="radValStr">0</tspan></text>
+            <text class="radar-lbl" data-stat="agi" x="178" y="153" text-anchor="start">Mẫn <tspan class="radar-val" id="radValAgi">0</tspan></text>
+            <text class="radar-lbl" data-stat="int" x="110" y="201" text-anchor="middle">Trí <tspan class="radar-val" id="radValInt">0</tspan></text>
+            <text class="radar-lbl" data-stat="cha" x="42" y="153" text-anchor="end">Mị <tspan class="radar-val" id="radValCha">0</tspan></text>
+            <text class="radar-lbl" data-stat="luk" x="42" y="72" text-anchor="end">May <tspan class="radar-val" id="radValLuk">0</tspan></text>
           </svg>
+          <div class="radar-hint">Kéo thanh hoặc kéo trục lục giác để chỉnh nhanh</div>
         </div>
       </div>
 
@@ -4260,6 +4320,11 @@ textarea {
       con: $('barCon'), int: $('barInt'), cha: $('barCha'),
       str: $('barStr'), agi: $('barAgi'), luk: $('barLuk'),
     };
+    const statThumbs = {
+      con: $('thumbCon'), int: $('thumbInt'), cha: $('thumbCha'),
+      str: $('thumbStr'), agi: $('thumbAgi'), luk: $('thumbLuk'),
+    };
+    const statRadar = $('statRadar');
     const radarPoly = $('radarPoly');
     const radarDots = {
       con: $('dotCon'), str: $('dotStr'), agi: $('dotAgi'),
@@ -4971,6 +5036,9 @@ textarea {
         const val = values[k];
         const ratio = Math.min(1, Math.max(0, val / 20));
         if (statBars[k]) statBars[k].style.transform = 'scaleX(' + ratio.toFixed(4) + ')';
+        if (statThumbs[k]) statThumbs[k].style.left = (ratio * 100).toFixed(2) + '%';
+        const trackEl = statBars[k]?.closest?.('.stat-bar-track');
+        if (trackEl) trackEl.setAttribute('aria-valuenow', String(val));
         if (statRows[k]) statRows[k].classList.toggle('at-barrier', val === 20);
         if (radarVals[k]) radarVals[k].textContent = String(val);
       });
@@ -5613,6 +5681,133 @@ textarea {
           applyStatPreset(presetBtn.getAttribute('data-preset'));
         }
       });
+
+      function setStatFromDrag(k, rawVal, commit) {
+        const input = attributeInputs[k];
+        if (!input) return;
+        const attrs = getAttributeValues();
+        const cur = attrs.values[k] || 0;
+        const otherSum = attrs.total - cur;
+        const maxAllowed = attrs.max > 0 ? Math.min(20, Math.max(0, attrs.max - otherSum)) : 20;
+        const next = Math.max(0, Math.min(maxAllowed, Math.round(rawVal)));
+        if (next !== cur || commit) {
+          if (next !== cur) input.value = String(next);
+          hasSetupActivity = true;
+          finishLogNow();
+          renderVisualMetrics(getAttributeValues());
+          scheduleRender();
+          if (commit) scheduleAutoDraftSave(true);
+        }
+      }
+
+      let activeSlider = null;
+      let activeRadar = null;
+
+      function updateSliderFromClientX(clientX, commit) {
+        if (!activeSlider) return;
+        const rect = activeSlider.track.getBoundingClientRect();
+        const pct = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+        setStatFromDrag(activeSlider.key, pct * 20, commit);
+      }
+
+      function updateRadarFromPointer(clientX, clientY, commit) {
+        if (!activeRadar || !statRadar) return;
+        const rect = statRadar.getBoundingClientRect();
+        const vx = ((clientX - rect.left) / Math.max(1, rect.width)) * 220;
+        const vy = ((clientY - rect.top) / Math.max(1, rect.height)) * 220;
+        const dx = vx - RADAR_CX;
+        const dy = vy - RADAR_CY;
+        const proj = dx * activeRadar.axis.cos + dy * activeRadar.axis.sin;
+        setStatFromDrag(activeRadar.axis.key, (proj / RADAR_R) * 20, commit);
+      }
+
+      attributePanel.addEventListener('pointerdown', (ev) => {
+        const track = ev.target?.closest?.('.stat-bar-track[data-stat]');
+        if (!track || ev.button > 0) return;
+        const key = track.getAttribute('data-stat');
+        if (!attributeInputs[key]) return;
+        ev.preventDefault();
+        activeSlider = { track, key, pointerId: ev.pointerId };
+        track.classList.add('is-dragging');
+        try { track.setPointerCapture?.(ev.pointerId); } catch (_) {}
+        updateSliderFromClientX(ev.clientX, false);
+      });
+
+      if (statRadar) {
+        statRadar.addEventListener('pointerdown', (ev) => {
+          if (ev.button > 0) return;
+          ev.preventDefault();
+          let axis = null;
+          const targetStatEl = ev.target?.closest?.('[data-stat]');
+          if (targetStatEl) {
+            const k = targetStatEl.getAttribute('data-stat');
+            axis = RADAR_ORDER.find((a) => a.key === k) || null;
+          }
+          if (!axis) {
+            const rect = statRadar.getBoundingClientRect();
+            const vx = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 220;
+            const vy = ((ev.clientY - rect.top) / Math.max(1, rect.height)) * 220;
+            const dx = vx - RADAR_CX;
+            const dy = vy - RADAR_CY;
+            let bestScore = -Infinity;
+            for (let i = 0; i < RADAR_ORDER.length; i++) {
+              const cand = RADAR_ORDER[i];
+              const score = dx * cand.cos + dy * cand.sin;
+              if (score > bestScore) {
+                bestScore = score;
+                axis = cand;
+              }
+            }
+          }
+          if (!axis) return;
+          activeRadar = { axis, pointerId: ev.pointerId };
+          statRadar.classList.add('is-dragging');
+          const dot = radarDots[axis.key];
+          if (dot) {
+            dot.setAttribute('r', '6');
+            dot.classList.add('is-active');
+          }
+          try { statRadar.setPointerCapture?.(ev.pointerId); } catch (_) {}
+          updateRadarFromPointer(ev.clientX, ev.clientY, false);
+        });
+      }
+
+      D.addEventListener('pointermove', (ev) => {
+        if (activeSlider) {
+          ev.preventDefault();
+          updateSliderFromClientX(ev.clientX, false);
+        } else if (activeRadar) {
+          ev.preventDefault();
+          updateRadarFromPointer(ev.clientX, ev.clientY, false);
+        }
+      });
+
+      function endStatDrag(ev) {
+        if (activeSlider) {
+          const sl = activeSlider;
+          updateSliderFromClientX(ev.clientX, true);
+          sl.track.classList.remove('is-dragging');
+          try { sl.track.releasePointerCapture?.(sl.pointerId); } catch (_) {}
+          activeSlider = null;
+        }
+        if (activeRadar) {
+          const rd = activeRadar;
+          updateRadarFromPointer(ev.clientX, ev.clientY, true);
+          if (statRadar) {
+            statRadar.classList.remove('is-dragging');
+            try { statRadar.releasePointerCapture?.(rd.pointerId); } catch (_) {}
+          }
+          const dot = radarDots[rd.axis.key];
+          if (dot) {
+            dot.setAttribute('r', '4');
+            dot.classList.remove('is-active');
+          }
+          activeRadar = null;
+        }
+      }
+
+      D.addEventListener('pointerup', endStatDrag);
+      D.addEventListener('pointercancel', endStatDrag);
     }
 
     parkSelect.addEventListener('change', onFormImmediateChange);
