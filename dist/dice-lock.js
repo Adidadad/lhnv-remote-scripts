@@ -1,4 +1,4 @@
-// LHNV-REMOTE dice-lock.js 7.10.0
+// LHNV-REMOTE dice-lock.js 7.10.1
 // ═══════════════════════════════════════════════════════════════
 // Khóa Xúc Xắc d100 v4 — Luân Hồi Lạc Viên
 // - Gieo 12 viên/kho (P: Người chơi / N: Trung lập & Thế giới / E: Địch) bằng crypto.getRandomValues
