@@ -1,4 +1,4 @@
-// LHNV-REMOTE opening.js 7.11.1
+// LHNV-REMOTE opening.js 7.11.2
 // Mở Đầu Luân Hồi Lạc Viên v4.1 (Lục Đại Lạc Viên · 6 Ấn Ký Gốc + Remote Worldbook 3-Way Merge)
 // - Nhúng offline 6 ấn ký chính thức (Wheel of Fortune, Justiciar, Door, Sun, Everlasting, Mother) làm ảnh nền & huy hiệu nút chọn.
 // - Bảng màu toàn cục (Landing + Setup + Kho Bản Lưu + Radar) đồng bộ sắc độ thực tế từng ấn ký gốc.
@@ -72,10 +72,11 @@
     return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, '0');
   }
 
-  function planBookUpdate(cur, next, known, force) {
+  function planBookUpdate(cur, next, known, force, retired) {
     const byUid = (entries) => Object.values(entries || {}).sort((a, b) => Number(a.uid) - Number(b.uid));
     const K = known && typeof known === 'object' ? known : {};
     const F = new Set(force || []);
+    const R = new Set(retired || []);
     const isOrig = (e) => {
       const key = String(e && (e.comment != null ? e.comment : e.name) || '');
       return Array.isArray(K[key]) && K[key].includes(wbH53(e && e.content != null ? e.content : ''));
@@ -132,7 +133,7 @@
     for (const c of curList) {
       if (used.has(c)) continue;
       const k = String(c && (c.comment != null ? c.comment : c.name) || '');
-      if (!nextNames.has(k) && isOrig(c)) report['Xóa'] += 1;
+      if (!nextNames.has(k) && (isOrig(c) || F.has(k) || R.has(k))) report['Xóa'] += 1;
       else out[c.uid] = c;
     }
     return { entries: out, report };
@@ -402,7 +403,7 @@
         let finalEntries = nextEntries;
         let resultMeta;
         if (curRaw && curRaw.entries && Object.keys(curRaw.entries).length >= 1) {
-          const plan = planBookUpdate(curRaw.entries, nextEntries, manifest.known, force);
+          const plan = planBookUpdate(curRaw.entries, nextEntries, manifest.known, force, manifest.retiredNames);
           finalEntries = plan.entries;
           resultMeta = plan.report;
         } else {
