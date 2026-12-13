@@ -1,5 +1,5 @@
-// LHNV-REMOTE block-beautifier.js 7.11.7
-// Làm Đẹp Khối Lạc Viên v1.5 (Đồng bộ phong cách 6 Lạc Viên + Ấn ký đầu khung + Thẻ 3 chọn 1 Cảnh Giới Kỹ Pháp)
+// LHNV-REMOTE block-beautifier.js 7.11.8
+// Làm Đẹp Khối Lạc Viên v1.6 (Chống khóa thẻ sớm khi đang stream + chống nuốt đoạn hỏi đáp/văn xuôi vào khung)
 // Tự động biến các khối 【...】 (chữ thuần từ CoT mới hoặc thẻ <div style="border-left:..."> cũ)
 // thành thẻ giao diện trực quan trực tiếp trên DOM của .mes_text.
 // Không dùng iframe, không sửa dữ liệu tin nhắn gốc nên Khóa Xúc Xắc d100 và MVU đọc bình thường.
@@ -965,25 +965,64 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
     return false;
   }
 
+  const KNOWN_FIELD_KEY_RE = /^(?:Loại biến động|Vật phẩm|Mô tả|Số lượng|Lý do|Sử dụng|Điều kiện|Trúng đích|Bạo kích|Phép tính|Kết toán|Trạng thái|Tiêu hao|HP|EP|Phán định|Ảnh hưởng|Hạ gục|Nhận được|Rớt ra|Rớt rương|Cửa sổ|Công cụ|Nguyên nhân|Tài nguyên|Thông tin|Hiệu ứng|Thuộc tính|Kỹ pháp|Kỹ năng|Nghề|Huyết thống|Nhiệm vụ|Tiến độ|Phần thưởng|Trừng phạt|Thời hạn|Mục tiêu|Tên|Cấp độ|Vị giai|Cường độ|Ghi chú|Tác dụng|Phẩm chất|Điểm số|Thiên phú|Trang bị|Chỉ số|Độ bền|Vị trí|Quan hệ|Danh hiệu|Điểm|Lạc Viên Tệ|Tinh thể|Cảnh giới|Tỷ lệ|Chi phí|Xác suất|Phạm vi|Cự ly|Còn lại|Kênh|Người gửi|Nội dung|Yêu cầu|Hướng|Bậc|Loại|Kết quả|Lưu ý|Cảnh báo)\b/i;
+
+  function isSkippableSpacer(cand) {
+    if (!cand) return false;
+    if (cand.nodeType === 8) return true;
+    if (cand.nodeType === 3) return !String(cand.textContent || '').trim();
+    if (cand.nodeType === 1) {
+      const tag = cand.tagName;
+      if (tag === 'BR') return true;
+      if (tag === 'P' || tag === 'DIV' || tag === 'SPAN') {
+        if (cand.querySelector?.('img,table,details,pre,code,.lhnv-card,.lhnv-time-bar')) return false;
+        return !elToLines(cand).length;
+      }
+    }
+    return false;
+  }
+
   function isContinuationNode(node, meta) {
     if (!node || node.nodeType !== 1) return false;
     const tag = node.tagName;
-    if (tag === 'DETAILS' || tag === 'PRE' || tag === 'CODE' || tag === 'LOCATOR' || node.classList?.contains('lhnv-card') || node.classList?.contains('lhnv-time-bar')) return false;
-    if (tag === 'OL' || tag === 'UL') {
-      return !!meta && meta.kind !== 'time' && meta.kind !== 'stage_out';
-    }
+    if (tag === 'DETAILS' || tag === 'PRE' || tag === 'CODE' || tag === 'LOCATOR' || tag === 'HR' || tag === 'BLOCKQUOTE' || /^H[1-6]$/.test(tag) || node.classList?.contains('lhnv-card') || node.classList?.contains('lhnv-time-bar')) return false;
     const lines = elToLines(node);
     if (!lines.length) return false;
     const first = lines[0];
+    if (meta && meta.kind === 'time') {
+      if (tag === 'OL' || tag === 'UL') return false;
+      return /^(?:Kết toán thời gian\s*[:：]|Thời hạn\s*[:：]|Thời gian\b[^:：\n]{0,28}còn lại\s*[:：]|Còn lại\b|\(?Tới hạn\s*[:：]|Năm\s+\d+.*(?:→|->)|\d{1,2}:\d{2}\s*(?:→|->))/i.test(first);
+    }
+    if (tag === 'OL' || tag === 'UL') {
+      if (!meta || meta.kind === 'stage_out') return false;
+      const stripped = first.replace(/^(?:\d+\.|•)\s+/, '').trim();
+      if (/^["“«「『]/.test(stripped)) return false;
+      return true;
+    }
     const headM = first.match(BLOCK_HEAD_RE);
     if (headM) {
       // Inline sub-blocks allowed inside Combat / Growth blocks
       return /Thông tin khai chiến|Kiểm định trưởng thành bổ sung/i.test(headM[1]);
     }
-    if (meta && meta.kind !== 'time' && meta.kind !== 'stage_out' && /^\[[^\]\n:：]{2,42}\](?:\s*[:：]|$)/.test(first)) {
+    if (meta && meta.kind !== 'stage_out' && /^\[[^\]\n:：]{2,42}\](?:\s*[:：]|$)/.test(first)) {
       return true;
     }
-    return /^Rớt\s*rương\b[^:：\n]{0,80}?[:：]|^([^:：\n]{1,36}?)\s*[:：]|^[1-4]\.\s*|^•\s*|^-\s+|^🎲|^(?:HP|EP)(?:\s*\([^)]+\)|\s+của\s+[^:：\n]{1,32})?\s*[:：]/i.test(first);
+    if (/^Rớt\s*rương\b[^:：\n]{0,80}?[:：]|^🎲|^(?:HP|EP)(?:\s*\([^)]+\)|\s+của\s+[^:：\n]{1,32})?\s*[:：]/i.test(first)) {
+      return true;
+    }
+    if (/^(?:\d{1,2}\.\s+|•\s+|-\s+)/.test(first)) {
+      const stripped = first.replace(/^(?:\d{1,2}\.|•|-)\s+/, '').trim();
+      return !/^["“«「『]/.test(stripped);
+    }
+    const kvM = first.match(/^([^:：\n]{1,40}?)\s*[:：]\s*(.*)$/);
+    if (!kvM) return false;
+    const kvKey = kvM[1].trim();
+    const kvVal = kvM[2].trim();
+    if (/^["“«「『]/.test(kvVal)) return false;
+    if (/\b(?:hỏi|đáp|trả lời|nói|thì thầm|lẩm bẩm|quát|cười|cất tiếng|gọi|nhắn|hồi đáp|phản hồi|bảo|kể|thét|gầm|nhắc nhở|lên tiếng|vang lên|vọng lại)\b/i.test(kvKey)) return false;
+    if (/^(?:Lạc Viên|Nhạc Viên|Hệ thống Lạc Viên|Hệ thống|Khế Ước Giả|Liệp Sát Giả|Tài Quyết Giả|Tôi|Ta|Ngươi|Hắn|Cô|Nàng|Anh|Em|Cậu|Gã|Y|Ông|Bà|Người chơi)\b/i.test(kvKey)) return false;
+    if (lines.length === 1 && first.length > 220 && !KNOWN_FIELD_KEY_RE.test(kvKey)) return false;
+    return true;
   }
 
   function upgradeLegacyDivs(mesText) {
@@ -1061,7 +1100,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
       let j = i + 1;
       while (j < children.length) {
         const cand = children[j];
-        if (cand.nodeType === 3 && !String(cand.textContent || '').trim()) {
+        if (isSkippableSpacer(cand)) {
           pendingWs.push(cand);
           j++;
           continue;
@@ -1087,6 +1126,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
 
   let isGenerating = false;
   let genStartedAt = 0;
+  let lastMutationAt = 0;
   let scanTimer = null;
   let mo = null;
   let observedChatEl = null;
@@ -1094,17 +1134,27 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
   let seen = new WeakMap();
 
   function isReallyGenerating() {
+    try {
+      const stCtx = HOST_W.SillyTavern?.getContext?.();
+      if (stCtx && stCtx.streamingProcessor) return true;
+    } catch {}
+    try {
+      if (HOST_W.is_send_press === true) return true;
+    } catch {}
     if (!isGenerating) return false;
     try {
       const stopBtn = D.getElementById('mes_stop');
       if (stopBtn) {
         const cs = HOST_W.getComputedStyle ? HOST_W.getComputedStyle(stopBtn) : null;
-        if (stopBtn.offsetParent !== null && (!cs || cs.display !== 'none')) return true;
+        const visible = (!cs || (cs.display !== 'none' && cs.visibility !== 'hidden'))
+          && (stopBtn.offsetParent !== null || (typeof stopBtn.getClientRects === 'function' && stopBtn.getClientRects().length > 0));
+        if (visible) return true;
       }
     } catch {}
-    if (Date.now() - genStartedAt > 1500) {
+    if (Date.now() - Math.max(genStartedAt, lastMutationAt) > 12000) {
       isGenerating = false;
       genStartedAt = 0;
+      lastMutationAt = 0;
       return false;
     }
     return true;
@@ -1131,6 +1181,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
     const MO = HOST_W.MutationObserver || (typeof MutationObserver !== 'undefined' ? MutationObserver : null);
     if (MO) {
       mo = new MO(() => {
+        if (isGenerating) lastMutationAt = Date.now();
         if (!isReallyGenerating()) scheduleScan(60);
       });
       mo.observe(chatEl, { childList: true, subtree: true });
@@ -1150,6 +1201,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
   function forceRescan() {
     isGenerating = false;
     genStartedAt = 0;
+    lastMutationAt = 0;
     seen = new WeakMap();
     ensureStyle();
     ensureObserver();
@@ -1182,11 +1234,12 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
       if (dryRun || type === 'quiet') return;
       isGenerating = true;
       genStartedAt = Date.now();
+      lastMutationAt = genStartedAt;
     });
-    on(E.GENERATION_ENDED || 'generation_ended', () => { isGenerating = false; genStartedAt = 0; scheduleScan(30); });
-    on(E.GENERATION_STOPPED || 'generation_stopped', () => { isGenerating = false; genStartedAt = 0; scheduleScan(30); });
-    on(E.MESSAGE_RECEIVED || 'message_received', () => { isGenerating = false; genStartedAt = 0; scheduleScan(40); });
-    on(E.CHARACTER_MESSAGE_RENDERED || 'character_message_rendered', () => { isGenerating = false; genStartedAt = 0; scheduleScan(20); });
+    on(E.GENERATION_ENDED || 'generation_ended', () => { isGenerating = false; genStartedAt = 0; lastMutationAt = 0; scheduleScan(30); });
+    on(E.GENERATION_STOPPED || 'generation_stopped', () => { isGenerating = false; genStartedAt = 0; lastMutationAt = 0; scheduleScan(30); });
+    on(E.MESSAGE_RECEIVED || 'message_received', () => { isGenerating = false; genStartedAt = 0; lastMutationAt = 0; scheduleScan(40); });
+    on(E.CHARACTER_MESSAGE_RENDERED || 'character_message_rendered', () => { isGenerating = false; genStartedAt = 0; lastMutationAt = 0; scheduleScan(20); });
     on(E.MESSAGE_UPDATED || 'message_updated', () => scheduleScan(20));
     on(E.MESSAGE_EDITED || 'message_edited', () => scheduleScan(20));
     on(E.MESSAGE_SWIPED || 'message_swiped', () => scheduleScan(40));
@@ -1237,7 +1290,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
       try { stops.pop()(); } catch {}
     }
   };
-  const testApi = { processMessageEl, scanAll, forceRescan, buildCardElement, elToLines };
+  const testApi = { processMessageEl, scanAll, forceRescan, buildCardElement, elToLines, isReallyGenerating, isContinuationNode, isSkippableSpacer };
 
   HOST_W.__lhnvBeautifierStop = stopFn;
   SELF_W.__lhnvBeautifierStop = stopFn;
