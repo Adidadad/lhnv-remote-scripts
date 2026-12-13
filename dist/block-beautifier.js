@@ -1,5 +1,5 @@
-// LHNV-REMOTE block-beautifier.js 7.11.12
-// Làm Đẹp Khối Lạc Viên v1.8.1 (Hotfix sửa lỗi crash Bích Chướng/Kỹ Pháp, cô lập lỗi theo từng khối/tin nhắn, cân bằng thẻ HTML đa dòng & bảo vệ tooltip/danh sách Markdown)
+// LHNV-REMOTE block-beautifier.js 7.11.13
+// Làm Đẹp Khối Lạc Viên v1.8.2 (Tương thích § + vá zero-width/markdown header, đệ quy <zw>/<content>/<story>/<blockquote>, tách khối chung <p>, ghép inline cùng dòng, nhận cột | stage_in, chống kẹt streamingProcessor & hỗ trợ Tauri Tavern)
 // Tự động biến các khối 【...】 (chữ thuần từ CoT mới hoặc thẻ <div style="border-left:..."> cũ)
 // thành thẻ giao diện trực quan trực tiếp trên DOM của .mes_text.
 // Không dùng iframe, không sửa dữ liệu tin nhắn gốc nên Khóa Xúc Xắc d100 và MVU đọc bình thường.
@@ -22,7 +22,7 @@
   try { SELF_W.__lhnvBeautifierStop?.(); } catch {}
 
   const STYLE_ID = 'lhnv-block-beautifier-css';
-  const BLOCK_HEAD_RE = /^【([^】\n]+)】(.*)$/;
+  const BLOCK_HEAD_RE = /^[\s*_]*【([^】\n]+)】[*_]*(.*)$/;
 
   const MODULE_META = [
     { re: /Khối kết toán thời gian/i, kind: 'time', icon: '⏱', color: '#00f2ff', label: 'Kết toán thời gian' },
@@ -480,7 +480,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
   }
 
   function stripRawSectionSyntax(s) {
-    let cur = String(s || "");
+    let cur = String(s || "").replace(/[\u200B-\u200F\u202A-\u202E\u2060\u00AD\uFEFF]/g, "");
     if (cur.includes("§")) {
       cur = cur.replace(/§n(?:#[0-9a-fA-F]{6})?([^|\r\n]*)\|[^\r\n]*?§n/g, "$1");
       cur = cur.replace(/§[chbstilmgkpwfron](?:#[0-9a-fA-F]{6})?/g, "");
@@ -1404,9 +1404,9 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
     if (!el || el.nodeType !== 1) return false;
     const tag = el.tagName;
     if (SKIP_TAGS.has(tag) || el.classList?.contains('lhnv-card') || el.classList?.contains('lhnv-time-bar')) return false;
-    if (tag === 'STORY_SCENE' || tag.includes('-') || tag.includes('_')) return true;
+    if (tag === 'STORY_SCENE' || tag === 'ZW' || tag === 'CONTENT' || tag === 'STORY' || tag === 'MAIN' || tag === 'SECTION' || tag === 'ARTICLE' || tag === 'BLOCKQUOTE' || tag.includes('-') || tag.includes('_')) return true;
     for (const ch of el.children) {
-      if (BLOCK_CHILD_TAGS.has(ch.tagName) || ch.tagName.includes('-') || ch.tagName.includes('_')) return true;
+      if (BLOCK_CHILD_TAGS.has(ch.tagName) || ch.tagName === 'ZW' || ch.tagName.includes('-') || ch.tagName.includes('_')) return true;
     }
     return false;
   }
@@ -1429,10 +1429,14 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
   }
 
   function isContinuationNode(node, meta) {
-    if (!node || node.nodeType !== 1) return false;
-    const tag = node.tagName;
-    if (tag === 'DETAILS' || tag === 'PRE' || tag === 'CODE' || tag === 'LOCATOR' || tag === 'HR' || tag === 'BLOCKQUOTE' || /^H[1-6]$/.test(tag) || node.classList?.contains('lhnv-card') || node.classList?.contains('lhnv-time-bar')) return false;
-    const lines = elToLines(node);
+    if (!node || (node.nodeType !== 1 && node.nodeType !== 3)) return false;
+    const tag = node.nodeType === 1 ? node.tagName : '#TEXT';
+    if (node.nodeType === 1 && (tag === 'DETAILS' || tag === 'PRE' || tag === 'CODE' || tag === 'LOCATOR' || tag === 'HR' || tag === 'BLOCKQUOTE' || /^H[1-6]$/.test(tag) || node.classList?.contains('lhnv-card') || node.classList?.contains('lhnv-time-bar'))) return false;
+    const lines = node.nodeType === 1 ? elToLines(node) : textToRichLines(node.textContent || '').lines;
+    if (lines.length && meta && meta.kind === 'stage_in') {
+      const f0 = lines[0];
+      if (!f0.match(BLOCK_HEAD_RE) && /[|｜]/.test(f0) && /(?:Cách\s*\d|Che\s*chắn|Chênh\s*lệch|Địch|Thù\s*địch|Đồng\s*minh|Trung\s*lập|Phe\b|Lv\.\s*\d)/i.test(f0)) return true;
+    }
     if (!lines.length) return false;
     const first = lines[0];
     if (meta && meta.kind === 'time') {
@@ -1506,9 +1510,60 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
       if (!lines.length) continue;
 
       const hm = lines[0].match(BLOCK_HEAD_RE);
-      if (!hm) continue;
-      const meta = detectMeta(hm[1]);
-      if (!meta) continue;
+      const meta = hm ? detectMeta(hm[1]) : null;
+      if (!hm || !meta) {
+        const firstIdx = lines.findIndex((ln, idx) => idx > 0 && (() => { const m = ln.match(BLOCK_HEAD_RE); return !!(m && detectMeta(m[1])); })());
+        if (firstIdx < 0) continue;
+        const frag = D.createDocumentFragment();
+        const leadEl = D.createElement(node.nodeType === 1 && node.tagName === 'DIV' ? 'div' : 'p');
+        leadEl.innerHTML = lines.slice(0, firstIdx).map((ln) => fmtLineHtml(ln, richMap)).join('<br>');
+        frag.appendChild(leadEl);
+        const chunks = [];
+        let curHead = null, curLines = [];
+        for (let k = firstIdx; k < lines.length; k++) {
+          const sm = lines[k].match(BLOCK_HEAD_RE);
+          if (sm && detectMeta(sm[1]) && (!curHead || !/Thông tin khai chiến|Kiểm định trưởng thành bổ sung/i.test(sm[1]))) {
+            if (curHead) chunks.push({ head: curHead, lines: curLines });
+            curHead = sm[1];
+            curLines = sm[2]?.trim() ? [sm[2].trim()] : [];
+          } else if (curHead) {
+            curLines.push(lines[k]);
+          }
+        }
+        if (curHead) chunks.push({ head: curHead, lines: curLines });
+        const consumed2 = [node], pendingWs2 = [];
+        let j2 = i + 1;
+        const lastChunk = chunks[chunks.length - 1];
+        const lastMeta = lastChunk ? detectMeta(lastChunk.head) : null;
+        while (lastChunk && lastMeta && j2 < children.length) {
+          const cand = children[j2];
+          if (isSkippableSpacer(cand)) { pendingWs2.push(cand); j2++; continue; }
+          if (isContinuationNode(cand, lastMeta)) {
+            const cr = cand.nodeType === 1 ? elToRichLines(cand) : textToRichLines(cand.textContent || '');
+            lastChunk.lines.push(...cr.lines);
+            for (const [rk, rv] of cr.richMap.entries()) { if (!richMap.has(rk)) richMap.set(rk, rv); }
+            while (pendingWs2.length) consumed2.push(pendingWs2.shift());
+            consumed2.push(cand);
+            j2++;
+            continue;
+          }
+          break;
+        }
+        for (const ch of chunks) {
+          const cm = detectMeta(ch.head);
+          const cardEl = (ch.lines.length || cm?.kind === 'stage_out') ? safeBuildCard(ch.head, ch.lines, richMap) : null;
+          if (cardEl) frag.appendChild(cardEl);
+          else {
+            const fb = D.createElement('p');
+            fb.innerHTML = ['【' + esc(ch.head) + '】', ...ch.lines.map((ln) => fmtLineHtml(ln, richMap))].join('<br>');
+            frag.appendChild(fb);
+          }
+        }
+        node.replaceWith(frag);
+        for (let k = 1; k < consumed2.length; k++) consumed2[k].remove();
+        i = j2 - pendingWs2.length - 1;
+        continue;
+      }
 
       const bodyLines = [];
       if (hm[2] && hm[2].trim()) bodyLines.push(hm[2].trim());
@@ -1554,6 +1609,35 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
           j++;
           continue;
         }
+        const INLINE_TAG_RE = /^(?:SPAN|I|EM|B|STRONG|SUP|SUB|MARK|U|S|DEL|A|FONT|SMALL|ABBR)$/;
+        const prevConsumed = consumed[consumed.length - 1];
+        const prevIsInline = prevConsumed && (prevConsumed.nodeType === 3 || (prevConsumed.nodeType === 1 && INLINE_TAG_RE.test(prevConsumed.tagName)));
+        const candIsInline = cand && (cand.nodeType === 3 || (cand.nodeType === 1 && INLINE_TAG_RE.test(cand.tagName)));
+        const isSameLineInline = pendingWs.length === 0 && prevIsInline && candIsInline && bodyLines.length > 0
+          && !/\n\s*$/.test(prevConsumed.textContent || '')
+          && !/^\s*\n/.test(cand.textContent || '')
+          && !BLOCK_HEAD_RE.test((cand.textContent || '').trim());
+        if (isSameLineInline) {
+          const cr = cand.nodeType === 1 ? elToRichLines(cand) : textToRichLines(cand.textContent || '');
+          if (cr.lines.length) {
+            const oldLast = bodyLines[bodyLines.length - 1];
+            const oldHtml = richMap.get(oldLast) || formatInlineHtml(oldLast);
+            const addText = cr.lines[0];
+            const addHtml = cr.richMap.get(addText) || (cand.nodeType === 1 ? serializeSafeNodeHtml(cand, true) : formatInlineHtml(addText));
+            const needSpace = oldLast && addText && !/[\s(\[“«「『]$/.test(oldLast) && !/^[\s)\],.;:!?…”»」』]/.test(addText);
+            const sep = needSpace ? ' ' : '';
+            const merged = (oldLast + sep + addText).trim();
+            bodyLines[bodyLines.length - 1] = merged;
+            richMap.set(merged, oldHtml + sep + addHtml);
+            for (let x = 1; x < cr.lines.length; x++) {
+              bodyLines.push(cr.lines[x]);
+              if (cr.richMap.has(cr.lines[x])) richMap.set(cr.lines[x], cr.richMap.get(cr.lines[x]));
+            }
+          }
+          consumed.push(cand);
+          j++;
+          continue;
+        }
         if (isContinuationNode(cand, meta)) {
           const cr = cand.nodeType === 1 ? elToRichLines(cand) : textToRichLines(cand.textContent || '');
           bodyLines.push(...cr.lines);
@@ -1587,7 +1671,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
   function isReallyGenerating() {
     try {
       const stCtx = HOST_W.SillyTavern?.getContext?.();
-      if (stCtx && stCtx.streamingProcessor) return true;
+      if (stCtx && stCtx.streamingProcessor && !stCtx.streamingProcessor.isFinished && !stCtx.streamingProcessor.isStopped) return true;
     } catch {}
     try {
       if (HOST_W.is_send_press === true) return true;
@@ -1641,7 +1725,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
   }
 
   function scanAll() {
-    if (isReallyGenerating()) return;
+    if (isReallyGenerating()) { scheduleScan(500); return; }
     ensureObserver();
     const chatEl = D.getElementById('chat');
     if (!chatEl) return;
@@ -1676,11 +1760,12 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
   }
 
   function bindEvents() {
-    const E = typeof tavern_events !== 'undefined' && tavern_events ? tavern_events : {};
+    const E = (typeof tavern_events !== 'undefined' && tavern_events) || HOST_W.tavern_events || HOST_W.TavernHelper?.tavern_events || {};
+    const evOn = typeof eventOn === 'function' ? eventOn : (HOST_W.eventOn || HOST_W.TavernHelper?.eventOn);
     const on = (ev, fn) => {
-      if (!ev || typeof eventOn !== 'function') return;
+      if (!ev || typeof evOn !== 'function') return;
       try {
-        const ret = eventOn(ev, fn);
+        const ret = evOn(ev, fn);
         if (ret && typeof ret.stop === 'function') stops.push(() => ret.stop());
       } catch {}
     };
