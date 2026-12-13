@@ -1,5 +1,5 @@
-// LHNV-REMOTE block-beautifier.js 7.11.9
-// Làm Đẹp Khối Lạc Viên v1.6 (Chống khóa thẻ sớm khi đang stream + chống nuốt đoạn hỏi đáp/văn xuôi vào khung)
+// LHNV-REMOTE block-beautifier.js 7.11.10
+// Làm Đẹp Khối Lạc Viên v1.7 (Tương thích tooltip §n / hover-card từ Preset ngoài + chống khóa thẻ sớm & chống nuốt hỏi đáp)
 // Tự động biến các khối 【...】 (chữ thuần từ CoT mới hoặc thẻ <div style="border-left:..."> cũ)
 // thành thẻ giao diện trực quan trực tiếp trên DOM của .mes_text.
 // Không dùng iframe, không sửa dữ liệu tin nhắn gốc nên Khóa Xúc Xắc d100 và MVU đọc bình thường.
@@ -341,9 +341,142 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
     return null;
   }
 
+  function stripPresetMarkers(s) {
+    return String(s || '').replace(/§c(?:#[0-9a-f]{3,8})?|§[cbhi]|§n(?:#[0-9a-f]{3,8})?/gi, '');
+  }
+
+  function expandRawSectionTooltips(text) {
+    const src = String(text || '');
+    if (!src.includes('§')) return src;
+    const outLines = [];
+    for (const rawLine of src.split(/\r?\n/)) {
+      const tips = [];
+      let replaced = rawLine.replace(/§n(?:#[0-9a-f]{3,8})?([^§|\r\n]+)\|([\s\S]*?)§n/gi, (_, title, body) => {
+        const cleanBody = String(body || '').replace(/\\n/g, '\n');
+        for (const bl of cleanBody.split(/\r?\n/)) {
+          const t = stripPresetMarkers(bl).trim();
+          if (t) tips.push(t);
+        }
+        return String(title || '').trim();
+      });
+      replaced = stripPresetMarkers(replaced);
+      if (replaced.trim()) outLines.push(replaced);
+      for (const tp of tips) outLines.push('  • ' + tp);
+    }
+    return outLines.join('\n');
+  }
+
+  function isFloatingTooltipEl(origEl) {
+    if (!origEl || origEl.nodeType !== 1) return false;
+    const tag = origEl.tagName;
+    if (/^(?:SCRIPT|STYLE|DETAILS|SUMMARY|BR|OL|UL|LI|TABLE|TR|TD|TH)$/.test(tag)) return false;
+    const cls = typeof origEl.className === 'string' ? origEl.className : '';
+    if (/(?:^|\s)lhnv-/.test(cls)) return false;
+    if (/(?:tooltip|tip-?(?:box|body|content|text|pop)|popup|popover|hover-?(?:card|box|tip)|note-?(?:box|body|content|pop))/i.test(cls)) return true;
+    const stAttr = typeof origEl.getAttribute === 'function' ? (origEl.getAttribute('style') || '') : '';
+    if (/display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(?:\D|$)|position\s*:\s*(?:absolute|fixed)/i.test(stAttr)) return true;
+    try {
+      const cs = HOST_W.getComputedStyle ? HOST_W.getComputedStyle(origEl) : null;
+      if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0' || cs.position === 'absolute' || cs.position === 'fixed')) {
+        return true;
+      }
+    } catch {}
+    return false;
+  }
+
+  function extractTooltipLines(tipClone) {
+    if (!tipClone) return [];
+    tipClone.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
+    tipClone.querySelectorAll('div, p, li, tr').forEach((blk) => {
+      blk.prepend(D.createTextNode('\n'));
+      blk.append(D.createTextNode('\n'));
+    });
+    return stripPresetMarkers(String(tipClone.textContent || ''))
+      .replace(/\\n/g, '\n')
+      .replace(/\u00a0/g, ' ')
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
+  function relocateInlineTooltips(origRoot, cloneRoot) {
+    const origEls = [...origRoot.querySelectorAll('*')];
+    const cloneEls = [...cloneRoot.querySelectorAll('*')];
+    if (!origEls.length || origEls.length !== cloneEls.length) return;
+    const pickedClones = new Set();
+    const pairs = [];
+    for (let i = 0; i < origEls.length; i++) {
+      const oe = origEls[i];
+      const ce = cloneEls[i];
+      let hasPickedAnc = false;
+      for (let p = ce.parentNode; p && p !== cloneRoot; p = p.parentNode) {
+        if (pickedClones.has(p)) { hasPickedAnc = true; break; }
+      }
+      if (hasPickedAnc) continue;
+      if (isFloatingTooltipEl(oe)) {
+        pickedClones.add(ce);
+        pairs.push({ oe, ce });
+      }
+    }
+    if (!pairs.length) return;
+    for (const { ce } of pairs) {
+      const wrap = ce.parentNode;
+      if (!wrap) continue;
+      const tipText = String(ce.textContent || '').trim();
+      const wrapText = String(wrap.textContent || '').trim();
+      if (!tipText || wrapText.length <= tipText.length) continue;
+      const tipLines = extractTooltipLines(ce);
+      ce.remove();
+      if (!tipLines.length) continue;
+
+      const hostParent = wrap !== cloneRoot && wrap.parentNode ? wrap.parentNode : wrap;
+      const anchor = wrap !== cloneRoot && wrap.parentNode ? wrap : null;
+      let cur = anchor ? anchor.nextSibling : hostParent.firstChild;
+      let insertBeforeNode = null;
+      let insertedInText = false;
+      while (cur) {
+        if (cur.nodeType === 1) {
+          if (cur.tagName === 'BR' || /^(?:DIV|P|LI|OL|UL|TR|SECTION|ARTICLE|BLOCKQUOTE)$/.test(cur.tagName)) {
+            insertBeforeNode = cur;
+            break;
+          }
+        } else if (cur.nodeType === 3) {
+          const txt = String(cur.textContent || '');
+          const nlIdx = txt.search(/\r?\n/);
+          if (nlIdx >= 0) {
+            const beforePart = txt.slice(0, nlIdx);
+            const afterPart = txt.slice(nlIdx);
+            const tipBlock = D.createTextNode('\n' + tipLines.map((l) => '  • ' + l).join('\n') + '\n');
+            cur.textContent = beforePart;
+            const nextRef = cur.nextSibling;
+            const afterNode = D.createTextNode(afterPart);
+            if (nextRef) {
+              hostParent.insertBefore(tipBlock, nextRef);
+              hostParent.insertBefore(afterNode, nextRef);
+            } else {
+              hostParent.appendChild(tipBlock);
+              hostParent.appendChild(afterNode);
+            }
+            insertedInText = true;
+            break;
+          }
+        }
+        cur = cur.nextSibling;
+      }
+      if (insertedInText) continue;
+      const tipNode = D.createTextNode('\n' + tipLines.map((l) => '  • ' + l).join('\n') + '\n');
+      if (insertBeforeNode && typeof hostParent.insertBefore === 'function') {
+        hostParent.insertBefore(tipNode, insertBeforeNode);
+      } else {
+        hostParent.appendChild(tipNode);
+      }
+    }
+  }
+
   function elToLines(el) {
     if (!el) return [];
     const clone = el.cloneNode(true);
+    relocateInlineTooltips(el, clone);
     clone.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
     const lists = [];
     if (clone.tagName === 'OL' || clone.tagName === 'UL') lists.push(clone);
@@ -364,8 +497,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
       blk.prepend(D.createTextNode('\n'));
       blk.append(D.createTextNode('\n'));
     });
-    return String(clone.textContent || '')
-      .replace(/\u00a0/g, ' ')
+    return expandRawSectionTooltips(String(clone.textContent || '').replace(/\u00a0/g, ' '))
       .split(/\r?\n/)
       .map((rawLine) => {
         const rightTrimmed = rawLine.replace(/\s+$/, '');
@@ -927,6 +1059,8 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
       const kv = splitKv(line);
       if (kv) {
         bodyParts.push(`<div class="lhnv-kv"><span class="lhnv-k">${esc(kv.key)}</span><span class="lhnv-v">${formatInlineHtml(kv.val)}</span></div>`);
+      } else if (/^(?:💎|📜|⚔️|🛡️|💍|🧪|💰|📦|🔑|🎁|📖)/.test(line)) {
+        bodyParts.push(`<div style="padding:4px 4px 1px;color:#f8fafc;font-weight:700;font-size:13.5px;margin-top:3px;">${formatInlineHtml(line)}</div>`);
       } else {
         bodyParts.push(`<div style="padding:2px 4px;color:#dbe4f0;">${formatInlineHtml(line)}</div>`);
       }
@@ -1008,6 +1142,9 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
       return true;
     }
     if (/^Rớt\s*rương\b[^:：\n]{0,80}?[:：]|^🎲|^(?:HP|EP)(?:\s*\([^)]+\)|\s+của\s+[^:：\n]{1,32})?\s*[:：]/i.test(first)) {
+      return true;
+    }
+    if (meta && meta.kind !== 'time' && meta.kind !== 'stage_out' && /^(?:💎|📜|⚔️|🛡️|💍|🧪|💰|📦|🔑|🎁|📖)\s+\S/.test(first)) {
       return true;
     }
     if (/^(?:\d{1,2}\.\s+|•\s+|-\s+)/.test(first)) {
