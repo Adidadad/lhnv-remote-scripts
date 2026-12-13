@@ -1,4 +1,4 @@
-// LHNV-REMOTE sync-opening-stats.js 7.11.13
+// LHNV-REMOTE sync-opening-stats.js 7.11.14
 // ═══════════════════════════════════════════════════════════════
 // Đồng Bộ Lục Vi Mở Đầu
 // Đọc dòng "> Thuộc Tính Lục Vi: ..." của đoạn mở đầu [kscg]
@@ -26,7 +26,7 @@
       const out = {};
       for (const k of KEYS) {
         const mm = line.match(new RegExp(k + '\\s*[:：]?\\s*(\\d+)', 'i'));
-        if (mm) out[k] = Number(mm[1]);
+        if (mm) out[k] = Math.max(1, Number(mm[1]) || 1);
       }
       if (Object.keys(out).length === KEYS.length) return out;
     }

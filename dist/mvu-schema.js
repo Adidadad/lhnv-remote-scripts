@@ -1,4 +1,4 @@
-// LHNV-REMOTE mvu-schema.js 7.11.13
+// LHNV-REMOTE mvu-schema.js 7.11.14
 // mvu-schema.js — Luân Hồi Lạc Viên · MVU Schema chuẩn hóa (v2.1 — Hardened Zod v4)
 
 let registerMvuSchema;
@@ -623,7 +623,7 @@ const hasAnyStat = lv => isPlainObj(lv) && STAT_NAMES.some(k => (Number(lv[k]) |
 // ============================================================
 // Entity Schemas
 // ============================================================
-const sixStatsSchema = (fb, maxVal = 999) => z.preprocess(
+const sixStatsSchema = (fb, maxVal = 999, minCore = 0) => z.preprocess(
   v => {
     if (!isPlainObj(v)) return {};
     return pickKeyMap(v, [
@@ -636,10 +636,10 @@ const sixStatsSchema = (fb, maxVal = 999) => z.preprocess(
     ]);
   },
   z.object({
-    'Sức mạnh': numRange(fb, 0, maxVal),
-    'Mẫn tiệp': numRange(fb, 0, maxVal),
-    'Thể chất': numRange(fb, 0, maxVal),
-    'Trí tuệ': numRange(fb, 0, maxVal),
+    'Sức mạnh': numRange(fb, minCore, maxVal),
+    'Mẫn tiệp': numRange(fb, minCore, maxVal),
+    'Thể chất': numRange(fb, minCore, maxVal),
+    'Trí tuệ': numRange(fb, minCore, maxVal),
     'May mắn': numRange(fb, 0, maxVal),
     'Mị lực': numRange(fb, -maxVal, maxVal),
   }).prefault({}),
@@ -1757,7 +1757,7 @@ export const Schema = safeObj(z.object({
     'Bảng chỉ số': safeObj(z.object({
       'HP': pairedStat(100),
       'EP': pairedStat(50),
-      'Lục vi': sixStatsSchema(5, 999999),
+      'Lục vi': sixStatsSchema(5, 999999, 1),
       'Lục vi chân thực': sixStatsSchema(0, 999999),
       'Thuộc tính phái sinh': derivedStatsSchema,
     }).prefault({})),

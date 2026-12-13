@@ -1,4 +1,4 @@
-// LHNV-REMOTE dice-lock.js 7.11.13
+// LHNV-REMOTE dice-lock.js 7.11.14
 // ═══════════════════════════════════════════════════════════════
 // Khóa Xúc Xắc d100 v4 — Luân Hồi Lạc Viên
 // - Gieo 12 viên/kho (P: Người chơi / N: Trung lập & Thế giới / E: Địch) bằng crypto.getRandomValues
@@ -530,7 +530,8 @@ function computePlayerLockLine() {
     const lukVal = Number(eff['May mắn']) || 0;
     lastComputedPlayerLuck = lukVal;
     const flashLabel = lukVal < 0 ? '0% (Nguyền)' : lukVal <= 4 ? '1% (≥100)' : lukVal <= 10 ? '10% (≥91)' : lukVal <= 25 ? '25% (≥76)' : lukVal <= 50 ? '45% (≥56)' : lukVal <= 149 ? '75% (≥26)' : '100%';
-    let out = `[Mod ĐÃ KHÓA từ Bảng Lạc Ấn — AI CẤM tự đổi] ${modParts.join(' | ')} | ${critSegment}${accSegment}${moveSegment} | LUK:${lukVal} (Chớp rương ${flashLabel}) | Trần Mod tổng: ±30 cùng Giai (+10 trần mỗi bậc hơn Giai)`;
+    const baseNote = baseline === 8 ? ' (mốc G1=8 · người thường=5)' : '';
+    let out = `[Mod ĐÃ KHÓA từ Bảng Lạc Ấn${baseNote} — AI CẤM tự đổi] ${modParts.join(' | ')} | ${critSegment}${accSegment}${moveSegment} | LUK:${lukVal} (Chớp rương ${flashLabel}) | Trần Mod tổng: ±30 cùng Giai (+10 trần mỗi bậc hơn Giai)`;
     if (Number.isFinite(PLAYER_ROLL_PENALTY) && PLAYER_ROLL_PENALTY !== 0) {
       out += `\n[Chế Độ Độ Khó] Mọi kết quả Roll phe Người chơi / Đồng minh (kho P) áp dụng điều chỉnh ${fmtSigned(PLAYER_ROLL_PENALTY)} (đã đồng bộ Trọng tài).`;
     }

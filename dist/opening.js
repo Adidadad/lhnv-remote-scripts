@@ -1,4 +1,4 @@
-// LHNV-REMOTE opening.js 7.11.13
+// LHNV-REMOTE opening.js 7.11.14
 // Mở Đầu Luân Hồi Lạc Viên v4.1 (Lục Đại Lạc Viên · 6 Ấn Ký Gốc + Remote Worldbook 3-Way Merge)
 // - Nhúng offline 6 ấn ký chính thức (Wheel of Fortune, Justiciar, Door, Sun, Everlasting, Mother) làm ảnh nền & huy hiệu nút chọn.
 // - Bảng màu toàn cục (Landing + Setup + Kho Bản Lưu + Radar) đồng bộ sắc độ thực tế từng ấn ký gốc.
@@ -3746,11 +3746,11 @@ textarea {
               <div class="attr-name-wrap"><label for="attrCon">Thể Chất</label><span class="barrier-badge">✦20</span></div>
               <div class="stepper">
                 <button class="step-btn" type="button" data-stat="con" data-step="-1" aria-label="Giảm Thể Chất">−</button>
-                <input id="attrCon" type="number" min="0" max="20" value="0" />
+                <input id="attrCon" type="number" min="1" max="20" value="1" />
                 <button class="step-btn" type="button" data-stat="con" data-step="1" aria-label="Tăng Thể Chất">+</button>
               </div>
             </div>
-            <div class="stat-bar-track" data-stat="con" role="slider" aria-label="Thanh kéo Thể Chất" aria-valuemin="0" aria-valuemax="20" aria-valuenow="0"><div class="stat-bar-rail"><div class="stat-bar-fill" id="barCon"></div></div><span class="stat-bar-thumb" id="thumbCon"></span></div>
+            <div class="stat-bar-track" data-stat="con" role="slider" aria-label="Thanh kéo Thể Chất" aria-valuemin="1" aria-valuemax="20" aria-valuenow="1"><div class="stat-bar-rail"><div class="stat-bar-fill" id="barCon"></div></div><span class="stat-bar-thumb" id="thumbCon"></span></div>
           </div>
 
           <div class="attribute-row" id="rowStr">
@@ -3758,11 +3758,11 @@ textarea {
               <div class="attr-name-wrap"><label for="attrStr">Sức Mạnh</label><span class="barrier-badge">✦20</span></div>
               <div class="stepper">
                 <button class="step-btn" type="button" data-stat="str" data-step="-1" aria-label="Giảm Sức Mạnh">−</button>
-                <input id="attrStr" type="number" min="0" max="20" value="0" />
+                <input id="attrStr" type="number" min="1" max="20" value="1" />
                 <button class="step-btn" type="button" data-stat="str" data-step="1" aria-label="Tăng Sức Mạnh">+</button>
               </div>
             </div>
-            <div class="stat-bar-track" data-stat="str" role="slider" aria-label="Thanh kéo Sức Mạnh" aria-valuemin="0" aria-valuemax="20" aria-valuenow="0"><div class="stat-bar-rail"><div class="stat-bar-fill" id="barStr"></div></div><span class="stat-bar-thumb" id="thumbStr"></span></div>
+            <div class="stat-bar-track" data-stat="str" role="slider" aria-label="Thanh kéo Sức Mạnh" aria-valuemin="1" aria-valuemax="20" aria-valuenow="1"><div class="stat-bar-rail"><div class="stat-bar-fill" id="barStr"></div></div><span class="stat-bar-thumb" id="thumbStr"></span></div>
           </div>
 
           <div class="attribute-row" id="rowAgi">
@@ -3770,11 +3770,11 @@ textarea {
               <div class="attr-name-wrap"><label for="attrAgi">Mẫn Tiệp</label><span class="barrier-badge">✦20</span></div>
               <div class="stepper">
                 <button class="step-btn" type="button" data-stat="agi" data-step="-1" aria-label="Giảm Mẫn Tiệp">−</button>
-                <input id="attrAgi" type="number" min="0" max="20" value="0" />
+                <input id="attrAgi" type="number" min="1" max="20" value="1" />
                 <button class="step-btn" type="button" data-stat="agi" data-step="1" aria-label="Tăng Mẫn Tiệp">+</button>
               </div>
             </div>
-            <div class="stat-bar-track" data-stat="agi" role="slider" aria-label="Thanh kéo Mẫn Tiệp" aria-valuemin="0" aria-valuemax="20" aria-valuenow="0"><div class="stat-bar-rail"><div class="stat-bar-fill" id="barAgi"></div></div><span class="stat-bar-thumb" id="thumbAgi"></span></div>
+            <div class="stat-bar-track" data-stat="agi" role="slider" aria-label="Thanh kéo Mẫn Tiệp" aria-valuemin="1" aria-valuemax="20" aria-valuenow="1"><div class="stat-bar-rail"><div class="stat-bar-fill" id="barAgi"></div></div><span class="stat-bar-thumb" id="thumbAgi"></span></div>
           </div>
 
           <div class="attribute-row" id="rowInt">
@@ -3782,11 +3782,11 @@ textarea {
               <div class="attr-name-wrap"><label for="attrInt">Trí Tuệ</label><span class="barrier-badge">✦20</span></div>
               <div class="stepper">
                 <button class="step-btn" type="button" data-stat="int" data-step="-1" aria-label="Giảm Trí Tuệ">−</button>
-                <input id="attrInt" type="number" min="0" max="20" value="0" />
+                <input id="attrInt" type="number" min="1" max="20" value="1" />
                 <button class="step-btn" type="button" data-stat="int" data-step="1" aria-label="Tăng Trí Tuệ">+</button>
               </div>
             </div>
-            <div class="stat-bar-track" data-stat="int" role="slider" aria-label="Thanh kéo Trí Tuệ" aria-valuemin="0" aria-valuemax="20" aria-valuenow="0"><div class="stat-bar-rail"><div class="stat-bar-fill" id="barInt"></div></div><span class="stat-bar-thumb" id="thumbInt"></span></div>
+            <div class="stat-bar-track" data-stat="int" role="slider" aria-label="Thanh kéo Trí Tuệ" aria-valuemin="1" aria-valuemax="20" aria-valuenow="1"><div class="stat-bar-rail"><div class="stat-bar-fill" id="barInt"></div></div><span class="stat-bar-thumb" id="thumbInt"></span></div>
           </div>
 
           <div class="attribute-row" id="rowCha">
@@ -3794,11 +3794,11 @@ textarea {
               <div class="attr-name-wrap"><label for="attrCha">Mị Lực</label><span class="barrier-badge">✦20</span></div>
               <div class="stepper">
                 <button class="step-btn" type="button" data-stat="cha" data-step="-1" aria-label="Giảm Mị Lực">−</button>
-                <input id="attrCha" type="number" min="0" max="20" value="0" />
+                <input id="attrCha" type="number" min="1" max="20" value="1" />
                 <button class="step-btn" type="button" data-stat="cha" data-step="1" aria-label="Tăng Mị Lực">+</button>
               </div>
             </div>
-            <div class="stat-bar-track" data-stat="cha" role="slider" aria-label="Thanh kéo Mị Lực" aria-valuemin="0" aria-valuemax="20" aria-valuenow="0"><div class="stat-bar-rail"><div class="stat-bar-fill" id="barCha"></div></div><span class="stat-bar-thumb" id="thumbCha"></span></div>
+            <div class="stat-bar-track" data-stat="cha" role="slider" aria-label="Thanh kéo Mị Lực" aria-valuemin="1" aria-valuemax="20" aria-valuenow="1"><div class="stat-bar-rail"><div class="stat-bar-fill" id="barCha"></div></div><span class="stat-bar-thumb" id="thumbCha"></span></div>
           </div>
 
           <div class="attribute-row" id="rowLuk">
@@ -3806,11 +3806,11 @@ textarea {
               <div class="attr-name-wrap"><label for="attrLuk">May Mắn</label><span class="barrier-badge">✦20</span></div>
               <div class="stepper">
                 <button class="step-btn" type="button" data-stat="luk" data-step="-1" aria-label="Giảm May Mắn">−</button>
-                <input id="attrLuk" type="number" min="0" max="20" value="0" />
+                <input id="attrLuk" type="number" min="1" max="20" value="1" />
                 <button class="step-btn" type="button" data-stat="luk" data-step="1" aria-label="Tăng May Mắn">+</button>
               </div>
             </div>
-            <div class="stat-bar-track" data-stat="luk" role="slider" aria-label="Thanh kéo May Mắn" aria-valuemin="0" aria-valuemax="20" aria-valuenow="0"><div class="stat-bar-rail"><div class="stat-bar-fill" id="barLuk"></div></div><span class="stat-bar-thumb" id="thumbLuk"></span></div>
+            <div class="stat-bar-track" data-stat="luk" role="slider" aria-label="Thanh kéo May Mắn" aria-valuemin="1" aria-valuemax="20" aria-valuenow="1"><div class="stat-bar-rail"><div class="stat-bar-fill" id="barLuk"></div></div><span class="stat-bar-thumb" id="thumbLuk"></span></div>
           </div>
         </div>
 
@@ -3833,12 +3833,12 @@ textarea {
             <circle class="radar-dot" id="dotInt" data-stat="int" cx="110" cy="110" r="4" />
             <circle class="radar-dot" id="dotCha" data-stat="cha" cx="110" cy="110" r="4" />
             <circle class="radar-dot" id="dotLuk" data-stat="luk" cx="110" cy="110" r="4" />
-            <text class="radar-lbl" data-stat="con" x="110" y="24" text-anchor="middle">Thể <tspan class="radar-val" id="radValCon">0</tspan></text>
-            <text class="radar-lbl" data-stat="str" x="178" y="72" text-anchor="start">Lực <tspan class="radar-val" id="radValStr">0</tspan></text>
-            <text class="radar-lbl" data-stat="agi" x="178" y="153" text-anchor="start">Mẫn <tspan class="radar-val" id="radValAgi">0</tspan></text>
-            <text class="radar-lbl" data-stat="int" x="110" y="201" text-anchor="middle">Trí <tspan class="radar-val" id="radValInt">0</tspan></text>
-            <text class="radar-lbl" data-stat="cha" x="42" y="153" text-anchor="end">Mị <tspan class="radar-val" id="radValCha">0</tspan></text>
-            <text class="radar-lbl" data-stat="luk" x="42" y="72" text-anchor="end">May <tspan class="radar-val" id="radValLuk">0</tspan></text>
+            <text class="radar-lbl" data-stat="con" x="110" y="24" text-anchor="middle">Thể <tspan class="radar-val" id="radValCon">1</tspan></text>
+            <text class="radar-lbl" data-stat="str" x="178" y="72" text-anchor="start">Lực <tspan class="radar-val" id="radValStr">1</tspan></text>
+            <text class="radar-lbl" data-stat="agi" x="178" y="153" text-anchor="start">Mẫn <tspan class="radar-val" id="radValAgi">1</tspan></text>
+            <text class="radar-lbl" data-stat="int" x="110" y="201" text-anchor="middle">Trí <tspan class="radar-val" id="radValInt">1</tspan></text>
+            <text class="radar-lbl" data-stat="cha" x="42" y="153" text-anchor="end">Mị <tspan class="radar-val" id="radValCha">1</tspan></text>
+            <text class="radar-lbl" data-stat="luk" x="42" y="72" text-anchor="end">May <tspan class="radar-val" id="radValLuk">1</tspan></text>
           </svg>
           <div class="radar-hint">Kéo thanh hoặc kéo trục lục giác để chỉnh nhanh</div>
         </div>
@@ -4573,7 +4573,7 @@ textarea {
       _loadedTalentDesc = '';
       idInput.value = '';
       difficultySelect.value = '30';
-      Object.values(attributeInputs).forEach((inp) => { inp.value = '0'; });
+      Object.values(attributeInputs).forEach((inp) => { inp.value = '1'; });
       if (loadBuildSelect) loadBuildSelect.value = '';
       outputBox.style.display = 'none';
       hasSetupActivity = false;
@@ -4858,7 +4858,7 @@ textarea {
       }
       const a = draft.attrs || {};
       Object.keys(attributeInputs).forEach((k) => {
-        attributeInputs[k].value = Number.isFinite(Number(a[k])) ? String(Math.max(0, Math.min(20, Math.round(Number(a[k]))))) : '0';
+        attributeInputs[k].value = Number.isFinite(Number(a[k])) ? String(Math.max(1, Math.min(20, Math.round(Number(a[k]))))) : '1';
       });
 
       isRestoring = false;
@@ -4917,8 +4917,8 @@ textarea {
 
     function allocateRandomAttributes(maxPoints) {
       const keys = Object.keys(attributeInputs);
-      const values = Object.fromEntries(keys.map((key) => [key, 0]));
-      let remaining = Math.max(0, maxPoints);
+      const values = Object.fromEntries(keys.map((key) => [key, 1]));
+      let remaining = Math.max(0, maxPoints - keys.length);
       while (remaining > 0) {
         const available = keys.filter((key) => values[key] < 20);
         if (!available.length) break;
@@ -4935,7 +4935,7 @@ textarea {
       const keys = Object.keys(attributeInputs);
       const max = toNumber(difficultySelect.value);
       if (presetKey === 'reset') {
-        keys.forEach((k) => { attributeInputs[k].value = '0'; });
+        keys.forEach((k) => { attributeInputs[k].value = '1'; });
         hasSetupActivity = true;
         finishLogNow();
         scheduleRender();
@@ -4944,25 +4944,26 @@ textarea {
       }
       const totalWeight = keys.reduce((s, k) => s + (weights[k] || 0), 0);
       const target = Math.min(max, keys.length * 20);
-      const vals = Object.fromEntries(keys.map((k) => [k, 0]));
-      if (totalWeight > 0 && target > 0) {
+      const vals = Object.fromEntries(keys.map((k) => [k, 1]));
+      const bonusPool = Math.max(0, target - keys.length);
+      if (totalWeight > 0 && bonusPool > 0) {
         const remainders = [];
         let assigned = 0;
         keys.forEach((k) => {
-          const exact = (target * (weights[k] || 0)) / totalWeight;
-          const floored = Math.min(20, Math.floor(exact));
-          vals[k] = floored;
+          const exact = (bonusPool * (weights[k] || 0)) / totalWeight;
+          const floored = Math.min(19, Math.floor(exact));
+          vals[k] = 1 + floored;
           assigned += floored;
           remainders.push({ k, rem: exact - floored, w: weights[k] || 0 });
         });
-        let left = target - assigned;
+        let left = bonusPool - assigned;
         remainders.sort((a, b) => (b.rem - a.rem) || (b.w - a.w));
         let guard = 0;
         while (left > 0 && guard < 200) {
           let progressed = false;
           for (let i = 0; i < remainders.length && left > 0; i++) {
             const k = remainders[i].k;
-            if (vals[k] < 20 && (vals[k] > 0 || weights[k] > 0 || target >= 6)) {
+            if (vals[k] < 20) {
               vals[k] += 1;
               left -= 1;
               progressed = true;
@@ -5067,7 +5068,7 @@ textarea {
       }
       attributeTotal.textContent = 'Đã Phân Bổ: ' + total;
       attributeRemain.textContent = 'Còn Lại: ' + remain;
-      attributeCap.textContent = 'Giới Hạn Đơn: 20';
+      attributeCap.textContent = 'Giới Hạn Đơn: 1–20';
       attributeRemain.classList.toggle('over-limit', max > 0 && remain < 0);
     }
 
@@ -5144,7 +5145,8 @@ textarea {
       const attrs = getAttributeValues();
       renderVisualMetrics(attrs);
       const singleOverCap = Object.values(attrs.values).some((v) => v > 20);
-      const hasAttributes = attrs.max > 0 && attrs.total <= attrs.max && !singleOverCap;
+      const singleUnderMin = Object.values(attrs.values).some((v) => v < 1);
+      const hasAttributes = attrs.max > 0 && attrs.total <= attrs.max && !singleOverCap && !singleUnderMin;
 
       if (readyPark) readyPark.classList.toggle('ok', hasPark);
       if (readyRace) readyRace.classList.toggle('ok', hasRace);
@@ -5158,7 +5160,9 @@ textarea {
         confirmBtn.disabled = false;
         hintText.textContent = '· Đủ điều kiện khế ước · Nhấn vào ấn ký để tạo văn bản mở đầu ·';
       } else if (logFinished) {
-        hintText.textContent = '· Vui lòng hoàn tất Lạc Viên, Chủng Tộc, Thiên Phú và phân bổ Lục Vi hợp lệ ·';
+        hintText.textContent = singleUnderMin
+          ? '· Mỗi chỉ số Lục Vi tối thiểu 1 điểm (không thể để 0) ·'
+          : '· Vui lòng hoàn tất Lạc Viên, Chủng Tộc, Thiên Phú và phân bổ Lục Vi hợp lệ ·';
         confirmBtn.disabled = true;
       }
 
@@ -5668,7 +5672,7 @@ textarea {
           const delta = parseInt(stepBtn.getAttribute('data-step') || '0', 10);
           const input = attributeInputs[k];
           if (input && Number.isFinite(delta)) {
-            const next = Math.max(0, Math.min(20, toNumber(input.value) + delta));
+            const next = Math.max(1, Math.min(20, toNumber(input.value) + delta));
             input.value = String(next);
             hasSetupActivity = true;
             finishLogNow();
@@ -5689,8 +5693,8 @@ textarea {
         const attrs = getAttributeValues();
         const cur = attrs.values[k] || 0;
         const otherSum = attrs.total - cur;
-        const maxAllowed = attrs.max > 0 ? Math.min(20, Math.max(0, attrs.max - otherSum)) : 20;
-        const next = Math.max(0, Math.min(maxAllowed, Math.round(rawVal)));
+        const maxAllowed = attrs.max > 0 ? Math.min(20, Math.max(1, attrs.max - otherSum)) : 20;
+        const next = Math.max(1, Math.min(maxAllowed, Math.round(rawVal)));
         if (next !== cur || commit) {
           if (next !== cur) input.value = String(next);
           hasSetupActivity = true;
@@ -5830,6 +5834,14 @@ textarea {
         if (toNumber(input.value) > 20) input.value = '20';
         onFormTextInput();
       });
+      const clampMin = () => {
+        if (toNumber(input.value) < 1) {
+          input.value = '1';
+          onFormImmediateChange();
+        }
+      };
+      input.addEventListener('blur', clampMin);
+      input.addEventListener('change', clampMin);
     });
 
     confirmBtn.addEventListener('click', () => {
