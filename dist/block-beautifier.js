@@ -1,5 +1,5 @@
-// LHNV-REMOTE block-beautifier.js 7.11.11
-// Làm Đẹp Khối Lạc Viên v1.8 (Tương thích gốc 100% bộ Định dạng nâng cao § & bubble rê chuột §n + chống khóa thẻ sớm & chống nuốt hỏi đáp)
+// LHNV-REMOTE block-beautifier.js 7.11.12
+// Làm Đẹp Khối Lạc Viên v1.8.1 (Hotfix sửa lỗi crash Bích Chướng/Kỹ Pháp, cô lập lỗi theo từng khối/tin nhắn, cân bằng thẻ HTML đa dòng & bảo vệ tooltip/danh sách Markdown)
 // Tự động biến các khối 【...】 (chữ thuần từ CoT mới hoặc thẻ <div style="border-left:..."> cũ)
 // thành thẻ giao diện trực quan trực tiếp trên DOM của .mes_text.
 // Không dùng iframe, không sửa dữ liệu tin nhắn gốc nên Khóa Xúc Xắc d100 và MVU đọc bình thường.
@@ -490,18 +490,35 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
 
   function isFloatingTooltipEl(el) {
     if (!el || el.nodeType !== 1) return false;
-    const tag = el.tagName;
-    if (/^(?:SCRIPT|STYLE|DETAILS|SUMMARY|BR|OL|UL|LI|TABLE|TR|TD|TH)$/.test(tag)) return false;
+    const tag = String(el.tagName || "").toUpperCase();
+    if (/^(?:SCRIPT|STYLE|DETAILS|SUMMARY|BR|OL|UL|LI|TABLE|TR|TD|TH|P|SECTION|ARTICLE|BLOCKQUOTE)$/.test(tag)) return false;
     const cls = typeof el.className === "string" ? el.className : "";
     if (/(?:^|\s)lhnv-sec-bubble(?:\s|$)/.test(cls)) return true;
     if (/(?:^|\s)lhnv-/.test(cls)) return false;
+    const elTxt = String(el.textContent || "").trim();
+    if (elTxt && BLOCK_HEAD_RE.test(elTxt)) return false;
     if (/(?:tooltip|tip-?(?:box|body|content|text|pop|card|bubble)|popup|popover|hover-?(?:card|box|tip)|note-?(?:box|body|content|pop|bubble)|annotation)/i.test(cls)) return true;
     const stAttr = typeof el.getAttribute === "function" ? (el.getAttribute("style") || "") : "";
-    if (/display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(?:\D|$)|position\s*:\s*(?:absolute|fixed)/i.test(stAttr)) return true;
+    if (/(?:display\s*:\s*none|visibility\s*:\s*hidden|position\s*:\s*(?:absolute|fixed))/i.test(stAttr)) return true;
+    if (/opacity\s*:\s*0(?:[;\s]|$)/i.test(stAttr) && /(?:position\s*:\s*(?:absolute|fixed)|pointer-events\s*:\s*none)/i.test(stAttr)) return true;
     try {
       const cs = HOST_W.getComputedStyle ? HOST_W.getComputedStyle(el) : null;
-      if (cs && (cs.display === "none" || cs.visibility === "hidden" || cs.opacity === "0" || cs.position === "absolute" || cs.position === "fixed")) {
-        return true;
+      if (cs) {
+        if (cs.position === "absolute" || cs.position === "fixed") return true;
+        if (cs.opacity === "0" && (cs.position === "absolute" || cs.position === "fixed" || cs.pointerEvents === "none")) return true;
+        if (cs.display === "none") {
+          const pEl = el.parentElement;
+          const pTxt = pEl ? String(pEl.textContent || "").trim() : "";
+          if (pEl && pTxt.length > elTxt.length) return true;
+        }
+        if (cs.visibility === "hidden") {
+          const pEl = el.parentElement;
+          const pCs = pEl ? HOST_W.getComputedStyle(pEl) : null;
+          if (!pCs || pCs.visibility !== "hidden") {
+            const pTxt = pEl ? String(pEl.textContent || "").trim() : "";
+            if (pEl && pTxt.length > elTxt.length) return true;
+          }
+        }
       }
     } catch {}
     return false;
@@ -588,6 +605,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
     const out = [];
     const richMap = new Map();
     if (!el) return { lines: out, richMap };
+    const openInlineTags = [];
     let curRawPlain = "";
     let curHtml = "";
     let curHasRich = false;
@@ -600,7 +618,11 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
           : rightTrimmed.trimStart();
         out.push(normText);
         if (curHasRich) {
-          const cleanedHtml = curHtml.replace(/^\s+|\s+$/g, "");
+          let balanced = curHtml;
+          for (let ti = openInlineTags.length - 1; ti >= 0; ti--) {
+            balanced += `</${openInlineTags[ti].tag}>`;
+          }
+          const cleanedHtml = balanced.replace(/^\s+|\s+$/g, "");
           if (cleanedHtml && !richMap.has(normText)) richMap.set(normText, cleanedHtml);
         } else if (curRawPlain.includes("§")) {
           const trimmedRaw = curRawPlain.replace(/^\s+|\s+$/g, "");
@@ -608,8 +630,8 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
         }
       }
       curRawPlain = "";
-      curHtml = "";
-      curHasRich = false;
+      curHtml = openInlineTags.map((t) => `<${t.tag}${t.attrs}>`).join("");
+      curHasRich = openInlineTags.length > 0;
     };
     const walkList = (listEl, nested) => {
       const isOl = listEl.tagName === "OL";
@@ -655,7 +677,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
         return;
       }
       if (BLOCK_BREAK_TAGS.test(tag)) {
-        flush();
+        if (!(inLi && /^\s*(?:\d+\.|•)\s+$/.test(curRawPlain))) flush();
         for (const ch of (node.childNodes || [])) walk(ch, inLi);
         flush();
         return;
@@ -665,8 +687,10 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
       if (hasStyledAttrs) {
         curHasRich = true;
         const lTag = tag.toLowerCase();
+        openInlineTags.push({ tag: lTag, attrs });
         curHtml += `<${lTag}${attrs}>`;
         for (const ch of (node.childNodes || [])) walk(ch, inLi);
+        openInlineTags.pop();
         curHtml += `</${lTag}>`;
       } else {
         for (const ch of (node.childNodes || [])) walk(ch, inLi);
@@ -1253,7 +1277,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
     if (summaryText) {
       const sumDiv = D.createElement('div');
       sumDiv.style.cssText = `font-size:13px;color:${isSkillRealm ? '#bae6fd' : '#fde68a'};font-weight:600;`;
-      sumDiv.innerHTML = (richMap && richMap.size) ? summaryParts.map((sp) => fmtLineHtml(sp, richMap)).join('<br>') : formatInlineHtml(summaryText);
+      sumDiv.innerHTML = (richMap && richMap.size) ? summaryText.split('\n').map((sp) => fmtLineHtml(sp, richMap)).join('<br>') : formatInlineHtml(summaryText);
       body.appendChild(sumDiv);
     }
 
@@ -1364,6 +1388,15 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
     return el;
   }
 
+  function safeBuildCard(rawHeader, lines, richMap) {
+    try {
+      return buildCardElement(rawHeader, lines, richMap);
+    } catch (err) {
+      try { console.error('[LHNV Beautifier] buildCardElement failed:', rawHeader, err); } catch {}
+      return null;
+    }
+  }
+
   const SKIP_TAGS = new Set(['DETAILS', 'PRE', 'CODE', 'SCRIPT', 'STYLE', 'TEXTAREA', 'TABLE', 'UL', 'OL', 'P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
   const BLOCK_CHILD_TAGS = new Set(['P', 'DIV', 'UL', 'OL', 'SECTION', 'ARTICLE', 'BLOCKQUOTE', 'DETAILS', 'PRE', 'STORY_SCENE', 'LOCATOR']);
 
@@ -1451,7 +1484,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
       const hm = lines[0].match(BLOCK_HEAD_RE);
       if (!hm) continue;
       const bodyLines = hm[2] && hm[2].trim() ? [hm[2].trim(), ...lines.slice(1)] : lines.slice(1);
-      const el = buildCardElement(hm[1], bodyLines, richMap);
+      const el = safeBuildCard(hm[1], bodyLines, richMap);
       if (el) div.replaceWith(el);
     }
   }
@@ -1489,7 +1522,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
           for (const ln of [hm[2]?.trim(), ...lines.slice(1)].filter(Boolean)) {
             const sm = ln.match(BLOCK_HEAD_RE);
             if (sm && detectMeta(sm[1]) && !/Thông tin khai chiến|Kiểm định trưởng thành bổ sung/i.test(sm[1])) {
-              const cardEl = buildCardElement(curHead, curLines, richMap);
+              const cardEl = safeBuildCard(curHead, curLines, richMap);
               if (cardEl) rebuilt.push(cardEl);
               curHead = sm[1];
               curLines = sm[2]?.trim() ? [sm[2].trim()] : [];
@@ -1497,7 +1530,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
               curLines.push(ln);
             }
           }
-          const lastEl = buildCardElement(curHead, curLines, richMap);
+          const lastEl = safeBuildCard(curHead, curLines, richMap);
           if (lastEl) rebuilt.push(lastEl);
           if (rebuilt.length) {
             const frag = D.createDocumentFragment();
@@ -1534,7 +1567,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
       }
 
       if (!bodyLines.length && meta.kind !== 'stage_out') continue;
-      const built = buildCardElement(hm[1], bodyLines, richMap);
+      const built = safeBuildCard(hm[1], bodyLines, richMap);
       if (!built) continue;
       node.replaceWith(built);
       for (let k = 1; k < consumed.length; k++) consumed[k].remove();
@@ -1613,7 +1646,9 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
     const chatEl = D.getElementById('chat');
     if (!chatEl) return;
     const list = chatEl.querySelectorAll('.mes:not([is_user="true"])');
-    for (const mes of list) processMessageEl(mes);
+    for (const mes of list) {
+      try { processMessageEl(mes); } catch (err) { try { console.error('[LHNV Beautifier] processMessageEl failed:', err); } catch {} }
+    }
   }
 
   function forceRescan() {
@@ -1626,7 +1661,9 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
     const chatEl = D.getElementById('chat');
     if (!chatEl) return 0;
     const list = chatEl.querySelectorAll('.mes:not([is_user="true"])');
-    for (const mes of list) processMessageEl(mes, true);
+    for (const mes of list) {
+      try { processMessageEl(mes, true); } catch (err) { try { console.error('[LHNV Beautifier] forceRescan message failed:', err); } catch {} }
+    }
     return list.length;
   }
 
