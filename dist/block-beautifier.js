@@ -1,4 +1,4 @@
-// LHNV-REMOTE block-beautifier.js 7.11.8
+// LHNV-REMOTE block-beautifier.js 7.11.9
 // Làm Đẹp Khối Lạc Viên v1.6 (Chống khóa thẻ sớm khi đang stream + chống nuốt đoạn hỏi đáp/văn xuôi vào khung)
 // Tự động biến các khối 【...】 (chữ thuần từ CoT mới hoặc thẻ <div style="border-left:..."> cũ)
 // thành thẻ giao diện trực quan trực tiếp trên DOM của .mes_text.
