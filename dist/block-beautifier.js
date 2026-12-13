@@ -1,4 +1,4 @@
-// LHNV-REMOTE block-beautifier.js 7.11.14
+// LHNV-REMOTE block-beautifier.js 7.11.15
 // Làm Đẹp Khối Lạc Viên v1.8.2 (Tương thích § + vá zero-width/markdown header, đệ quy <zw>/<content>/<story>/<blockquote>, tách khối chung <p>, ghép inline cùng dòng, nhận cột | stage_in, chống kẹt streamingProcessor & hỗ trợ Tauri Tavern)
 // Tự động biến các khối 【...】 (chữ thuần từ CoT mới hoặc thẻ <div style="border-left:..."> cũ)
 // thành thẻ giao diện trực quan trực tiếp trên DOM của .mes_text.
