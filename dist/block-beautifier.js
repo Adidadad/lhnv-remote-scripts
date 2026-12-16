@@ -1,5 +1,5 @@
-// LHNV-REMOTE block-beautifier.js 7.11.16
-// Làm Đẹp Khối Lạc Viên v1.8.2 (Tương thích § + vá zero-width/markdown header, đệ quy <zw>/<content>/<story>/<blockquote>, tách khối chung <p>, ghép inline cùng dòng, nhận cột | stage_in, chống kẹt streamingProcessor & hỗ trợ Tauri Tavern)
+// LHNV-REMOTE block-beautifier.js 7.11.17
+// Làm Đẹp Khối Lạc Viên v1.8.4 (Tương thích § + vá zero-width/markdown header, đệ quy <zw>/<content>/<story>/<blockquote>, tách khối chung <p>, ghép inline cùng dòng, nhận cột | stage_in, chống kẹt streamingProcessor, hiển thị khối hoàn chỉnh ngay khi đang streaming chống chớp & throttle 45ms/rAF, bỏ qua node phụ cuối #chat như .acu-wrapper, cache clone thẻ & hỗ trợ Tauri Tavern)
 // Tự động biến các khối 【...】 (chữ thuần từ CoT mới hoặc thẻ <div style="border-left:..."> cũ)
 // thành thẻ giao diện trực quan trực tiếp trên DOM của .mes_text.
 // Không dùng iframe, không sửa dữ liệu tin nhắn gốc nên Khóa Xúc Xắc d100 và MVU đọc bình thường.
@@ -23,6 +23,7 @@
 
   const STYLE_ID = 'lhnv-block-beautifier-css';
   const BLOCK_HEAD_RE = /^[\s*_]*【([^】\n]+)】[*_]*(.*)$/;
+  const ENABLE_LIVE_STREAM_BEAUTIFY = true;
 
   const MODULE_META = [
     { re: /Khối kết toán thời gian/i, kind: 'time', icon: '⏱', color: '#00f2ff', label: 'Kết toán thời gian' },
@@ -1388,8 +1389,34 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
     return el;
   }
 
-  function safeBuildCard(rawHeader, lines, richMap) {
+  const streamCardCache = new Map();
+
+  function buildStreamCardCacheKey(rawHeader, lines, richMap) {
+    let richSig = '';
+    if (richMap && richMap.size) {
+      richSig = lines.map((ln) => (richMap.has(ln) ? richMap.get(ln) : '')).join('\x01');
+    }
+    return rawHeader + '\0' + lines.join('\n') + '\0' + richSig;
+  }
+
+  function safeBuildCard(rawHeader, lines, richMap, useStreamCache = false) {
     try {
+      if (useStreamCache) {
+        const key = buildStreamCardCacheKey(rawHeader, lines, richMap);
+        const cached = streamCardCache.get(key);
+        if (cached && typeof cached.cloneNode === 'function') {
+          return cached.cloneNode(true);
+        }
+        const built = buildCardElement(rawHeader, lines, richMap);
+        if (built && typeof built.cloneNode === 'function') {
+          if (streamCardCache.size >= 64) {
+            const firstKey = streamCardCache.keys().next().value;
+            if (firstKey !== undefined) streamCardCache.delete(firstKey);
+          }
+          streamCardCache.set(key, built.cloneNode(true));
+        }
+        return built;
+      }
       return buildCardElement(rawHeader, lines, richMap);
     } catch (err) {
       try { console.error('[LHNV Beautifier] buildCardElement failed:', rawHeader, err); } catch {}
@@ -1398,7 +1425,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
   }
 
   const SKIP_TAGS = new Set(['DETAILS', 'PRE', 'CODE', 'SCRIPT', 'STYLE', 'TEXTAREA', 'TABLE', 'UL', 'OL', 'P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
-  const BLOCK_CHILD_TAGS = new Set(['P', 'DIV', 'UL', 'OL', 'SECTION', 'ARTICLE', 'BLOCKQUOTE', 'DETAILS', 'PRE', 'STORY_SCENE', 'LOCATOR']);
+  const BLOCK_CHILD_TAGS = new Set(['P', 'DIV', 'UL', 'OL', 'SECTION', 'ARTICLE', 'BLOCKQUOTE', 'DETAILS', 'PRE', 'STORY_SCENE', 'LOCATOR', 'CONTENT', 'STORY', 'MAIN', 'ZW']);
 
   function isContainerToRecurse(el) {
     if (!el || el.nodeType !== 1) return false;
@@ -1493,20 +1520,90 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
     }
   }
 
-  function upgradePlainBlocks(container) {
+  const streamBlockSeen = new WeakMap();
+  const streamMesSeen = new WeakMap();
+  let inStreamScan = false;
+
+  function getTrailingBlockMeta(el) {
+    if (!el) return null;
+    const lines = el.nodeType === 1 ? elToLines(el) : textToRichLines(el.textContent || '').lines;
+    for (let idx = lines.length - 1; idx >= 0; idx--) {
+      const m = lines[idx].match(BLOCK_HEAD_RE);
+      if (m) return detectMeta(m[1]);
+    }
+    return null;
+  }
+
+  function isTailStableBreak(children, nextIdx, lastMeaningfulIdx, trailingMeta) {
+    if (nextIdx < 0 || nextIdx > lastMeaningfulIdx) return false;
+    const nextEl = children[nextIdx];
+    if (!nextEl) return false;
+    if (trailingMeta && isContinuationNode(nextEl, trailingMeta)) return false;
+    if (nextIdx === lastMeaningfulIdx || nextEl.classList?.contains('st-v8-stream-tail')) {
+      const tailTrim = String(nextEl.textContent || '').trim();
+      if (!tailTrim) return false;
+      if (/^[\s*_]*【[^】\n]*$/.test(tailTrim)) return false;
+      if (!BLOCK_HEAD_RE.test(tailTrim)) {
+        if (tailTrim.length < 12) return false;
+        if (tailTrim.length < 45 && !/[\n:：,.!?。！？…"“«「『]/.test(tailTrim)) return false;
+      }
+    }
+    return true;
+  }
+
+  function findNextMeaningfulIdx(children, startIdx, lastMeaningfulIdx) {
+    for (let k = startIdx; k <= lastMeaningfulIdx; k++) {
+      if (!isSkippableSpacer(children[k])) return k;
+    }
+    return -1;
+  }
+
+  function upgradePlainBlocks(container, opts = null) {
+    const isStreaming = Boolean(opts && opts.streaming);
+    const isStreamingTail = Boolean(isStreaming && opts.isTailBranch);
     const children = [...container.childNodes];
+    let lastMeaningfulIdx = children.length - 1;
+    if (isStreaming) {
+      lastMeaningfulIdx = -1;
+      for (let k = children.length - 1; k >= 0; k--) {
+        if (!isSkippableSpacer(children[k])) { lastMeaningfulIdx = k; break; }
+      }
+      if (lastMeaningfulIdx < 0) return;
+    }
     for (let i = 0; i < children.length; i++) {
       const node = children[i];
       if (!node || !node.parentNode) continue;
       if (node.nodeType === 1) {
         const tag = node.tagName;
         if (tag === 'DETAILS' || tag === 'PRE' || tag === 'CODE' || tag === 'SCRIPT' || tag === 'STYLE' || tag === 'LOCATOR' || node.classList?.contains('lhnv-card') || node.classList?.contains('lhnv-time-bar')) continue;
-        if (isContainerToRecurse(node)) {
-          upgradePlainBlocks(node);
+        if (isStreaming && node.classList?.contains('st-v8-stream-block')) {
+          const bText = node.textContent || '';
+          if (bText.indexOf('【') === -1) continue;
+          const bSig = node.childElementCount + ':' + bText.length + ':' + node.querySelectorAll('.lhnv-card,.lhnv-time-bar').length;
+          if (streamBlockSeen.get(node) === bSig) continue;
+          const nextIdx = findNextMeaningfulIdx(children, i + 1, lastMeaningfulIdx);
+          if (isTailStableBreak(children, nextIdx, lastMeaningfulIdx, getTrailingBlockMeta(node))) {
+            upgradePlainBlocks(node, null);
+            const afterSig = node.childElementCount + ':' + (node.textContent || '').length + ':' + node.querySelectorAll('.lhnv-card,.lhnv-time-bar').length;
+            streamBlockSeen.set(node, afterSig);
+          }
+          continue;
+        }
+        if (isContainerToRecurse(node) || (isStreaming && node.classList?.contains('st-v8-stream-tail'))) {
+          if (isStreaming) {
+            const childIsTail = isStreamingTail && (i === lastMeaningfulIdx || node.classList?.contains('st-v8-stream-tail'));
+            upgradePlainBlocks(node, { streaming: true, isTailBranch: childIsTail });
+          } else {
+            upgradePlainBlocks(node);
+          }
           continue;
         }
       }
-      const { lines, richMap } = node.nodeType === 1 ? elToRichLines(node) : textToRichLines(node.textContent || '');
+      if (isStreamingTail && i >= lastMeaningfulIdx) break;
+      const quickTxt = node.textContent || '';
+      if (quickTxt.indexOf('【') === -1) continue;
+
+      const { lines, richMap } = node.nodeType === 1 ? elToRichLines(node) : textToRichLines(quickTxt);
       if (!lines.length) continue;
 
       const hm = lines[0].match(BLOCK_HEAD_RE);
@@ -1514,10 +1611,6 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
       if (!hm || !meta) {
         const firstIdx = lines.findIndex((ln, idx) => idx > 0 && (() => { const m = ln.match(BLOCK_HEAD_RE); return !!(m && detectMeta(m[1])); })());
         if (firstIdx < 0) continue;
-        const frag = D.createDocumentFragment();
-        const leadEl = D.createElement(node.nodeType === 1 && node.tagName === 'DIV' ? 'div' : 'p');
-        leadEl.innerHTML = lines.slice(0, firstIdx).map((ln) => fmtLineHtml(ln, richMap)).join('<br>');
-        frag.appendChild(leadEl);
         const chunks = [];
         let curHead = null, curLines = [];
         for (let k = firstIdx; k < lines.length; k++) {
@@ -1539,6 +1632,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
           const cand = children[j2];
           if (isSkippableSpacer(cand)) { pendingWs2.push(cand); j2++; continue; }
           if (isContinuationNode(cand, lastMeta)) {
+            if (isStreamingTail && j2 >= lastMeaningfulIdx) { j2 = children.length + 1; break; }
             const cr = cand.nodeType === 1 ? elToRichLines(cand) : textToRichLines(cand.textContent || '');
             lastChunk.lines.push(...cr.lines);
             for (const [rk, rv] of cr.richMap.entries()) { if (!richMap.has(rk)) richMap.set(rk, rv); }
@@ -1549,9 +1643,14 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
           }
           break;
         }
+        if (isStreamingTail && !isTailStableBreak(children, j2, lastMeaningfulIdx, null)) continue;
+        const frag = D.createDocumentFragment();
+        const leadEl = D.createElement(node.nodeType === 1 && node.tagName === 'DIV' ? 'div' : 'p');
+        leadEl.innerHTML = lines.slice(0, firstIdx).map((ln) => fmtLineHtml(ln, richMap)).join('<br>');
+        frag.appendChild(leadEl);
         for (const ch of chunks) {
           const cm = detectMeta(ch.head);
-          const cardEl = (ch.lines.length || cm?.kind === 'stage_out') ? safeBuildCard(ch.head, ch.lines, richMap) : null;
+          const cardEl = (ch.lines.length || cm?.kind === 'stage_out') ? safeBuildCard(ch.head, ch.lines, richMap, isStreaming) : null;
           if (cardEl) frag.appendChild(cardEl);
           else {
             const fb = D.createElement('p');
@@ -1567,17 +1666,32 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
 
       const bodyLines = [];
       if (hm[2] && hm[2].trim()) bodyLines.push(hm[2].trim());
+      let hasInlineMulti = false;
       for (let k = 1; k < lines.length; k++) {
         const subM = lines[k].match(BLOCK_HEAD_RE);
         if (subM && detectMeta(subM[1]) && !/Thông tin khai chiến|Kiểm định trưởng thành bổ sung/i.test(subM[1])) {
-          // Single <p> contains multiple 【...】 blocks? Let's split inline cleanly!
+          // Single <p> contains multiple 【...】 blocks? Check tail stability before replacing!
+          hasInlineMulti = true;
+          const allInline = [hm[2]?.trim(), ...lines.slice(1)].filter(Boolean);
+          let lastSubHead = hm[1];
+          for (const ln of allInline) {
+            const sm = ln.match(BLOCK_HEAD_RE);
+            if (sm && detectMeta(sm[1]) && !/Thông tin khai chiến|Kiểm định trưởng thành bổ sung/i.test(sm[1])) lastSubHead = sm[1];
+          }
+          if (isStreamingTail) {
+            const nextIdx = findNextMeaningfulIdx(children, i + 1, lastMeaningfulIdx);
+            if (!isTailStableBreak(children, nextIdx, lastMeaningfulIdx, detectMeta(lastSubHead))) {
+              bodyLines.length = 0;
+              break;
+            }
+          }
           const rebuilt = [];
           let curHead = hm[1];
           let curLines = [];
-          for (const ln of [hm[2]?.trim(), ...lines.slice(1)].filter(Boolean)) {
+          for (const ln of allInline) {
             const sm = ln.match(BLOCK_HEAD_RE);
             if (sm && detectMeta(sm[1]) && !/Thông tin khai chiến|Kiểm định trưởng thành bổ sung/i.test(sm[1])) {
-              const cardEl = safeBuildCard(curHead, curLines, richMap);
+              const cardEl = safeBuildCard(curHead, curLines, richMap, isStreaming);
               if (cardEl) rebuilt.push(cardEl);
               curHead = sm[1];
               curLines = sm[2]?.trim() ? [sm[2].trim()] : [];
@@ -1585,7 +1699,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
               curLines.push(ln);
             }
           }
-          const lastEl = safeBuildCard(curHead, curLines, richMap);
+          const lastEl = safeBuildCard(curHead, curLines, richMap, isStreaming);
           if (lastEl) rebuilt.push(lastEl);
           if (rebuilt.length) {
             const frag = D.createDocumentFragment();
@@ -1597,11 +1711,12 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
         }
         bodyLines.push(lines[k]);
       }
-      if (!node.parentNode) continue;
+      if (hasInlineMulti || !node.parentNode) continue;
 
       const consumed = [node];
       const pendingWs = [];
       let j = i + 1;
+      let hitTypingCont = false;
       while (j < children.length) {
         const cand = children[j];
         if (isSkippableSpacer(cand)) {
@@ -1618,6 +1733,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
           && !/^\s*\n/.test(cand.textContent || '')
           && !BLOCK_HEAD_RE.test((cand.textContent || '').trim());
         if (isSameLineInline) {
+          if (isStreamingTail && j >= lastMeaningfulIdx) { hitTypingCont = true; break; }
           const cr = cand.nodeType === 1 ? elToRichLines(cand) : textToRichLines(cand.textContent || '');
           if (cr.lines.length) {
             const oldLast = bodyLines[bodyLines.length - 1];
@@ -1639,6 +1755,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
           continue;
         }
         if (isContinuationNode(cand, meta)) {
+          if (isStreamingTail && j >= lastMeaningfulIdx) { hitTypingCont = true; break; }
           const cr = cand.nodeType === 1 ? elToRichLines(cand) : textToRichLines(cand.textContent || '');
           bodyLines.push(...cr.lines);
           for (const [rk, rv] of cr.richMap.entries()) { if (!richMap.has(rk)) richMap.set(rk, rv); }
@@ -1650,8 +1767,10 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
         break;
       }
 
+      if (hitTypingCont) continue;
+      if (isStreamingTail && !isTailStableBreak(children, j, lastMeaningfulIdx, null)) continue;
       if (!bodyLines.length && meta.kind !== 'stage_out') continue;
-      const built = safeBuildCard(hm[1], bodyLines, richMap);
+      const built = safeBuildCard(hm[1], bodyLines, richMap, isStreaming);
       if (!built) continue;
       node.replaceWith(built);
       for (let k = 1; k < consumed.length; k++) consumed[k].remove();
@@ -1708,6 +1827,74 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
     seen.set(mesText, mesText.querySelectorAll('*').length + ':' + (mesText.textContent || '').length + ':' + mesText.querySelectorAll('.lhnv-card,.lhnv-time-bar').length);
   }
 
+  function findStreamingTargetMessage(chatEl) {
+    if (!chatEl) return null;
+    const ch = chatEl.children;
+    if (ch && ch.length) {
+      for (let i = ch.length - 1; i >= 0; i--) {
+        const el = ch[i];
+        if (el && el.classList?.contains('mes')) {
+          return el.getAttribute('is_user') === 'true' ? null : el;
+        }
+      }
+    }
+    return chatEl.querySelector?.('.mes.last_mes:not([is_user="true"])') || null;
+  }
+
+  let streamScanTimer = null;
+  let streamScanRaf = 0;
+
+  function clearStreamScanTimer() {
+    if (streamScanTimer) { clearTimeout(streamScanTimer); streamScanTimer = null; }
+    if (streamScanRaf && typeof HOST_W.cancelAnimationFrame === 'function') {
+      try { HOST_W.cancelAnimationFrame(streamScanRaf); } catch {}
+    }
+    streamScanRaf = 0;
+  }
+
+  function scanStreamingActiveMessage() {
+    if (!ENABLE_LIVE_STREAM_BEAUTIFY || inStreamScan) return false;
+    const chatEl = D.getElementById('chat');
+    const lastMes = findStreamingTargetMessage(chatEl);
+    if (!lastMes) return false;
+    const mesText = lastMes.querySelector?.('.mes_text');
+    if (!mesText) return false;
+    const fullTxt = mesText.textContent || '';
+    if (fullTxt.indexOf('【') === -1) return false;
+    const sigBefore = mesText.querySelectorAll('*').length + ':' + fullTxt.length + ':' + mesText.querySelectorAll('.lhnv-card,.lhnv-time-bar').length;
+    if (streamMesSeen.get(mesText) === sigBefore) return false;
+    inStreamScan = true;
+    try {
+      ensureStyle();
+      upgradePlainBlocks(mesText, { streaming: true, isTailBranch: true });
+      if (mo) { try { mo.takeRecords(); } catch {} }
+      const sigAfter = mesText.querySelectorAll('*').length + ':' + (mesText.textContent || '').length + ':' + mesText.querySelectorAll('.lhnv-card,.lhnv-time-bar').length;
+      streamMesSeen.set(mesText, sigAfter);
+      return sigAfter !== sigBefore;
+    } catch (err) {
+      try { console.error('[LHNV Beautifier] scanStreamingActiveMessage failed:', err); } catch {}
+      return false;
+    } finally {
+      inStreamScan = false;
+    }
+  }
+
+  function scheduleStreamScan() {
+    if (streamScanTimer || streamScanRaf) return;
+    streamScanTimer = setTimeout(() => {
+      streamScanTimer = null;
+      const run = () => {
+        streamScanRaf = 0;
+        if (ENABLE_LIVE_STREAM_BEAUTIFY && isReallyGenerating()) scanStreamingActiveMessage();
+      };
+      if (typeof HOST_W.requestAnimationFrame === 'function') {
+        streamScanRaf = HOST_W.requestAnimationFrame(run);
+      } else {
+        run();
+      }
+    }, 45);
+  }
+
   function ensureObserver() {
     const chatEl = D.getElementById('chat');
     if (!chatEl) return;
@@ -1715,11 +1902,28 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
     if (mo) { try { mo.disconnect(); } catch {} mo = null; }
     const MO = HOST_W.MutationObserver || (typeof MutationObserver !== 'undefined' ? MutationObserver : null);
     if (MO) {
-      mo = new MO(() => {
+      mo = new MO((records) => {
         if (isGenerating) lastMutationAt = Date.now();
-        if (!isReallyGenerating()) scheduleScan(60);
+        if (!isReallyGenerating()) {
+          scheduleScan(60);
+        } else if (ENABLE_LIVE_STREAM_BEAUTIFY) {
+          const targetMes = findStreamingTargetMessage(chatEl);
+          const targetMesText = targetMes?.querySelector?.('.mes_text') || null;
+          let relevant = !Array.isArray(records) || records.length === 0;
+          if (!relevant && targetMesText) {
+            for (const rec of records) {
+              const t = rec?.target;
+              if (!t) continue;
+              if (t === chatEl || t === targetMes || t === targetMesText || targetMesText.contains?.(t) || (t.contains && t.contains(targetMesText))) {
+                relevant = true;
+                break;
+              }
+            }
+          }
+          if (relevant) scheduleStreamScan();
+        }
       });
-      mo.observe(chatEl, { childList: true, subtree: true });
+      mo.observe(chatEl, { childList: true, subtree: true, characterData: true });
       observedChatEl = chatEl;
     }
   }
@@ -1736,10 +1940,12 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
   }
 
   function forceRescan() {
+    clearStreamScanTimer();
     isGenerating = false;
     genStartedAt = 0;
     lastMutationAt = 0;
     seen = new WeakMap();
+    streamCardCache.clear();
     ensureStyle();
     ensureObserver();
     const chatEl = D.getElementById('chat');
@@ -1776,15 +1982,15 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
       genStartedAt = Date.now();
       lastMutationAt = genStartedAt;
     });
-    on(E.GENERATION_ENDED || 'generation_ended', () => { isGenerating = false; genStartedAt = 0; lastMutationAt = 0; scheduleScan(30); });
-    on(E.GENERATION_STOPPED || 'generation_stopped', () => { isGenerating = false; genStartedAt = 0; lastMutationAt = 0; scheduleScan(30); });
-    on(E.MESSAGE_RECEIVED || 'message_received', () => { isGenerating = false; genStartedAt = 0; lastMutationAt = 0; scheduleScan(40); });
-    on(E.CHARACTER_MESSAGE_RENDERED || 'character_message_rendered', () => { isGenerating = false; genStartedAt = 0; lastMutationAt = 0; scheduleScan(20); });
+    on(E.GENERATION_ENDED || 'generation_ended', () => { clearStreamScanTimer(); isGenerating = false; genStartedAt = 0; lastMutationAt = 0; streamCardCache.clear(); scheduleScan(30); });
+    on(E.GENERATION_STOPPED || 'generation_stopped', () => { clearStreamScanTimer(); isGenerating = false; genStartedAt = 0; lastMutationAt = 0; streamCardCache.clear(); scheduleScan(30); });
+    on(E.MESSAGE_RECEIVED || 'message_received', () => { clearStreamScanTimer(); isGenerating = false; genStartedAt = 0; lastMutationAt = 0; streamCardCache.clear(); scheduleScan(40); });
+    on(E.CHARACTER_MESSAGE_RENDERED || 'character_message_rendered', () => { clearStreamScanTimer(); isGenerating = false; genStartedAt = 0; lastMutationAt = 0; scheduleScan(20); });
     on(E.MESSAGE_UPDATED || 'message_updated', () => scheduleScan(20));
     on(E.MESSAGE_EDITED || 'message_edited', () => scheduleScan(20));
-    on(E.MESSAGE_SWIPED || 'message_swiped', () => scheduleScan(40));
+    on(E.MESSAGE_SWIPED || 'message_swiped', () => { clearStreamScanTimer(); streamCardCache.clear(); scheduleScan(40); });
     on(E.MORE_MESSAGES_LOADED || 'more_messages_loaded', () => scheduleScan(40));
-    on(E.CHAT_CHANGED || 'chat_changed', () => { isGenerating = false; genStartedAt = 0; syncChatParkTheme(); scheduleScan(80); });
+    on(E.CHAT_CHANGED || 'chat_changed', () => { clearStreamScanTimer(); isGenerating = false; genStartedAt = 0; streamCardCache.clear(); syncChatParkTheme(); scheduleScan(80); });
     try {
       const mvuObj = typeof Mvu !== 'undefined' ? Mvu : HOST_W.Mvu;
       if (mvuObj?.events?.VARIABLE_UPDATE_ENDED) {
@@ -1821,16 +2027,18 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
   }
 
   const stopFn = function () {
+    clearStreamScanTimer();
     if (scanTimer) { clearTimeout(scanTimer); scanTimer = null; }
     if (mo) { try { mo.disconnect(); } catch {} mo = null; }
     observedChatEl = null;
+    streamCardCache.clear();
     try { delete HOST_W.__lhnvBeautifierRescan; } catch {}
     try { delete SELF_W.__lhnvBeautifierRescan; } catch {}
     while (stops.length) {
       try { stops.pop()(); } catch {}
     }
   };
-  const testApi = { processMessageEl, scanAll, forceRescan, buildCardElement, elToLines, elToRichLines, formatInlineHtml, sanitizeRichHtml, extractRichValHtml, isReallyGenerating, isContinuationNode, isSkippableSpacer, CSS_TEXT };
+  const testApi = { processMessageEl, scanAll, forceRescan, scanStreamingActiveMessage, findStreamingTargetMessage, isTailStableBreak, buildCardElement, elToLines, elToRichLines, formatInlineHtml, sanitizeRichHtml, extractRichValHtml, isReallyGenerating, isContinuationNode, isSkippableSpacer, CSS_TEXT };
 
   HOST_W.__lhnvBeautifierStop = stopFn;
   SELF_W.__lhnvBeautifierStop = stopFn;
