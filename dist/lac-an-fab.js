@@ -1,4 +1,4 @@
-// LHNV-REMOTE lac-an-fab.js 7.11.18
+// LHNV-REMOTE lac-an-fab.js 7.11.19
 // ═══════════════════════════════════════════════════════════════
 // Lạc Ấn · Nút Bảng Trạng Thái Lơ Lửng (Luân Hồi Lạc Viên) v2.5 (Cập nhật nóng 1 chạm)
 // - Khóa giao diện theo Lạc Viên đang chơi: chỉ hiển thị [Lạc Viên hiện tại] hoặc [Mặc định (Lạc Ấn Gốc)]
