@@ -1,4 +1,4 @@
-// LHNV-REMOTE dice-lock.js 7.11.20
+// LHNV-REMOTE dice-lock.js 7.11.21
 // ═══════════════════════════════════════════════════════════════
 // Khóa Xúc Xắc d100 v4 — Luân Hồi Lạc Viên
 // - Gieo 12 viên/kho (P: Người chơi / N: Trung lập & Thế giới / E: Địch) bằng crypto.getRandomValues
@@ -11,10 +11,67 @@
 // Prompt dùng: {{getvar::lhlv_dice}}
 // ═══════════════════════════════════════════════════════════════
 
-const DICE_PER_SIDE = 12;
+const DEFAULT_DICE_PER_SIDE = 12;
+const MIN_DICE_PER_SIDE = 6;
+const MAX_DICE_PER_SIDE = 30;
+const DICE_CFG_LS_KEY = 'lhlv_dice_config_v1';
+const EVENT_STORE_KEY = 'lhlv_event_seed_store';
 const PLAYER_ROLL_PENALTY = 0; // Tùy chọn độ khó: đổi thành -5 hoặc -10 nếu muốn bật Hardcore (giảm mọi Roll phe Người chơi / Đồng minh)
 const STORE_KEY = 'lhlv_dice_store';
 const OUT_KEY = 'lhlv_dice';
+
+function getDiceHost() {
+  try {
+    if (typeof window !== 'undefined' && window.parent && window.parent !== window && window.parent.document) {
+      void window.parent.location.href;
+      return { win: window.parent, doc: window.parent.document };
+    }
+  } catch {}
+  return {
+    win: typeof window !== 'undefined' ? window : globalThis,
+    doc: typeof document !== 'undefined' ? document : null,
+  };
+}
+
+function readDiceConfig() {
+  const def = { dicePerSide: DEFAULT_DICE_PER_SIDE, eventMode: 'manual' };
+  try {
+    const h = getDiceHost();
+    const ls = (h.win && h.win.localStorage) || (typeof localStorage !== 'undefined' ? localStorage : null);
+    const rawCfg = ls ? ls.getItem(DICE_CFG_LS_KEY) : null;
+    if (rawCfg) {
+      const p = JSON.parse(rawCfg);
+      if (p && typeof p === 'object') {
+        const n = Math.floor(Number(p.dicePerSide));
+        if (Number.isFinite(n)) def.dicePerSide = clamp(MIN_DICE_PER_SIDE, MAX_DICE_PER_SIDE, n);
+        if (p.eventMode === 'off' || p.eventMode === 'manual' || p.eventMode === 'auto_peace') {
+          def.eventMode = p.eventMode;
+        }
+      }
+    }
+  } catch {}
+  return def;
+}
+
+function saveDiceConfig(patch) {
+  const cur = readDiceConfig();
+  const next = Object.assign({}, cur, patch || {});
+  const n = Math.floor(Number(next.dicePerSide));
+  next.dicePerSide = Number.isFinite(n) ? clamp(MIN_DICE_PER_SIDE, MAX_DICE_PER_SIDE, n) : DEFAULT_DICE_PER_SIDE;
+  if (next.eventMode !== 'off' && next.eventMode !== 'manual' && next.eventMode !== 'auto_peace') {
+    next.eventMode = 'manual';
+  }
+  try {
+    const h = getDiceHost();
+    const ls = (h.win && h.win.localStorage) || (typeof localStorage !== 'undefined' ? localStorage : null);
+    if (ls) ls.setItem(DICE_CFG_LS_KEY, JSON.stringify(next));
+  } catch {}
+  return next;
+}
+
+function getDicePerSide() {
+  return readDiceConfig().dicePerSide;
+}
 
 const BASE_STATS = ['Sức mạnh', 'Mẫn tiệp', 'Thể chất', 'Trí tuệ', 'Mị lực', 'May mắn'];
 const FIVE_STATS = ['Sức mạnh', 'Mẫn tiệp', 'Thể chất', 'Trí tuệ', 'Mị lực'];
@@ -45,12 +102,13 @@ function d100() {
   return (buf[0] % 100) + 1;
 }
 
-function rollPool(pCount = DICE_PER_SIDE) {
+function rollPool(pCount, sideCount) {
   const pad = (n) => String(n).padStart(2, '0');
-  const countP = Math.max(DICE_PER_SIDE, Math.floor(Number(pCount) || DICE_PER_SIDE));
+  const baseSide = clamp(MIN_DICE_PER_SIDE, MAX_DICE_PER_SIDE, Math.floor(Number(sideCount) || getDicePerSide()));
+  const countP = Math.max(baseSide, Math.floor(Number(pCount) || baseSide));
   const p = Array.from({ length: countP }, (_, i) => `P${i + 1}=${pad(d100())}`);
-  const n = Array.from({ length: DICE_PER_SIDE }, (_, i) => `N${i + 1}=${pad(d100())}`);
-  const e = Array.from({ length: DICE_PER_SIDE }, (_, i) => `E${i + 1}=${pad(d100())}`);
+  const n = Array.from({ length: baseSide }, (_, i) => `N${i + 1}=${pad(d100())}`);
+  const e = Array.from({ length: baseSide }, (_, i) => `E${i + 1}=${pad(d100())}`);
   return `[Người chơi] ${p.join(' ')} | [Trung lập/Thế giới] ${n.join(' ')} | [Địch] ${e.join(' ')}`;
 }
 
@@ -837,8 +895,9 @@ function computeRequiredPDice(uid) {
     if (!userText && typeof document !== 'undefined') {
       // Fallback nếu chưa commit vào chat history
     }
+    const baseSide = getDicePerSide();
     if (/【\s*(?:Mở\s*Rương\s*Báu\s*·\s*Đã\s*Khóa\s*Kết\s*Quả|Bán\s*Rương\s*Báu)\s*】/i.test(userText)) {
-      return DICE_PER_SIDE;
+      return baseSide;
     }
     if (/【\s*Mở\s*(?:Tất\s*Cả\s*)?Rương\s*Báu\s*】|mở\s*(?:tất\s*cả|hết|toàn\s*bộ)\s*rương/i.test(userText)) {
       const sd = readStatData();
@@ -851,10 +910,10 @@ function computeRequiredPDice(uid) {
           totalChests += (Number.isFinite(q) && q > 0) ? Math.floor(q) : 1;
         }
       }
-      return clamp(DICE_PER_SIDE, 60, Math.max(DICE_PER_SIDE, totalChests * 2));
+      return clamp(baseSide, 60, Math.max(baseSide, totalChests * 2));
     }
   } catch {}
-  return DICE_PER_SIDE;
+  return getDicePerSide();
 }
 
 function expandPoolPDice(existingPool, reqP) {
@@ -872,20 +931,277 @@ function expandPoolPDice(existingPool, reqP) {
   return existingPool + ' ' + extra.join(' ');
 }
 
-function prepareDice() {
+
+const LHNV_EVENT_TABLES = {
+  mission: {
+    tonesByType: {
+      'Phái sinh': [
+        'Cơ duyên bất ngờ ẩn ngoài kịch bản gốc',
+        'Xích mích nhẹ giữa các phe bản địa (có thể đàm phán hoặc né)',
+        'Tin tình báo hoặc manh mối dẫn tới Nguồn Gốc Thế Giới',
+        'Gặp gỡ Khế Ước Giả khác đang dò xét cục diện',
+        'Tình huống đời thường bản địa lộ góc khuất thế giới quan',
+      ],
+      'Ma cải': [
+        'Dị biến pháp tắc không khớp nguyên tác (cần cảnh giác)',
+        'Cạm bẫy lợi ích hai mặt từ thế lực bị ma cải',
+        'Cơ duyên dị biệt sinh ra từ vết nứt cốt truyện',
+        'Dấu vết Vi Phạm Giả hoặc thế lực ngoài vị diện nhúng tay',
+      ],
+      'Chiến tranh': [
+        'Biến động tiền tuyến và cơ hội vớt chiến lợi phẩm giữa hai làn đạn',
+        'Đụng độ trinh sát Khế Ước Giả phe đối địch (có dấu hiệu báo trước)',
+        'Nhiệm vụ hộ tống / tiếp tế khẩn cấp của phe sở tại',
+        'Tình huống phản gián / đàm phán ngầm sau hậu phương',
+      ],
+      'Thí luyện': [
+        'Áp lực sinh tồn & cơ hội rèn luyện kỹ năng trong môi trường khắc nghiệt',
+        'Phát hiện di tích thử thách nhỏ hoặc rương ẩn thưởng thêm',
+        'Cuộc chạm trán sinh vật đột biến địa phương (có dấu hiệu nhận biết trước)',
+      ],
+    },
+    hooks: [
+      'Trong góc khuất khu vực hiện tại chợt loé lên vệt dao động không gian mờ nhạt khó nhận ra',
+      'Kênh liên lạc hoặc trực giác Lạc Ấn bắt được tín hiệu cầu viện / rao đổi vật tư cắt quãng ở gần đây',
+      'Một NPC bản địa ăn mặc kín mít đang lén trao đổi thứ gì đó dưới bóng tối rồi vội vã tản ra',
+      'Trên xác sinh vật hoặc phế tích ven đường còn sót lại dấu vết vũ khí không thuộc thế giới này',
+      'Hai nhóm người bản địa đang ghìm vũ khí gầm ghè nhau ở ngã rẽ, ở giữa là một hòm hàng niêm phong lạ',
+      'Mặt đất hoặc bức tường gần đó nứt ra khe hở dẫn xuống mật thất / đường ngầm chưa từng ghi trong tài liệu',
+      'Một sinh vật linh dị / thú hoang mang theo vết thương kỳ quái chợt dừng lại quan sát từ xa thay vì tấn công ngay',
+      'Trong quán trọ / trạm nghỉ / khu chợ lân cận truyền ra tin đồn mới về bảo vật hoặc dị tượng vừa xuất hiện',
+      'Thương nhân du hành đẩy theo xe hàng phủ bạt kín mít vừa dừng bánh cạnh lối đi, ánh mắt sắc lẻm dò xét người qua lại',
+      'Một tờ bố cáo hoặc ký hiệu mật mã mới vẽ vội bằng phấn còn chưa khô trên cột mốc ven đường',
+      'Dưới lớp tro tàn / bùn đất hoặc kệ hàng cũ lộ ra một món đồ vật rỉ sét nhưng tỏa khí tức dị thường',
+      'Từ hướng ngoại ô / tầng sâu vang lên tiếng nổ trầm đục kèm luồng khí chấn động rồi đột ngột im bặt',
+      'Một đồng đội / người quen cũ của thân phận cấy ghép bất ngờ nhắn tin hẹn gặp gấp vì phát hiện điều khả nghi',
+      'Khí hậu hoặc linh khí xung quanh bỗng biến đổi nhẹ trong vài phút, kéo theo những sinh vật hiếm lộ diện',
+      'Một tên trộm hoặc tiểu tốt bị truy đuổi lao ngang qua, vô tình đánh rơi thứ vật phẩm phát sáng yếu ớt',
+      'Trên bàn hoặc bệ đá bỏ hoang đặt sẵn một lá thư không ký tên cùng chiếc chìa khóa đồng cũ kỹ',
+    ],
+    actors: [
+      'Khế Ước Giả cùng Lạc Viên (đang hành động đơn lẻ hoặc thiếu thông tin)',
+      'Khế Ước Giả thuộc Lạc Viên khác (thái độ dè chừng, chưa rõ địch bạn)',
+      'Vi Phạm Giả đang cải trang ẩn mình trong đám đông bản địa',
+      'Thương nhân chợ đen / kẻ môi giới tin tức bản địa',
+      'Nhân vật phụ có tên trong thế giới gốc (đang đứng trước bước ngoặt nhỏ)',
+      'Đội tuần tra / chấp pháp của thế lực sở tại',
+      'Quái vật tinh anh / dị chủng lạc đàn mang dấu hiệu bảo vệ lãnh địa',
+      'Tàn dư bảo hộ / Rương báu ẩn chưa mở của khu vực',
+      'Kẻ mang huyết mạch hoặc nghề nghiệp hiếm đang ẩn cư lánh đời',
+      'Tổ chức ngầm địa phương đang lén thu thập dị bảo',
+      'Người sống sót / dân thường địa phương nắm giữ bí mật truyền thuyết',
+      'Dị thường Hư Không cỡ nhỏ vừa rò rỉ vào vị diện',
+    ],
+    twists: [
+      'Lật kèo thông tin: vẻ ngoài tưởng là phục kích nhưng thực chất là hiểu nhầm hoặc đang bị phe thứ ba gài bẫy',
+      'Giải bằng Trí tuệ / Mị lực / Kỹ năng nghề: đánh thẳng rất tốn HP/EP, dùng đàm phán, quan sát hoặc tay nghề lại ăn trọn lợi ích',
+      'Thời hạn ngắn ép lựa chọn: chỉ đủ thời gian xử lý 1 trong 2 mục tiêu (cứu người/giữ danh vọng hay vơ vét chiến lợi phẩm)',
+      'Gài khách quen lâu dài: giúp đỡ nhỏ lúc này sẽ mở khóa tin tình báo hiếm hoặc giảm giá ở lượt sau',
+      'Hàng giả lẫn bảo vật: giữa đống phế liệu / lời đồn nhảm giấu một manh mối hoặc vật phẩm vượt khung nếu Trí tuệ đủ cao nhận ra',
+      'Hợp tác tạm thời: một mình khó ăn trọn, bắt tay ngắn hạn với NPC hoặc Khế Ước Giả kia chia 50/50 lại nhẹ nhàng qua ải',
+      'Thuận theo tập tính dị chủng: không động vũ lực, lợi dụng mồi nhử/môi trường có thể điều hướng quái đi để nhặt đồ êm xuôi',
+      'Lựa chọn Tham hay Ổn: dừng tay sớm thì bỏ túi lợi nhỏ an toàn, ráng thọc sâu thêm dễ chạm Rương báu nhưng kéo Bài Xích/địch tới',
+      'Phe thứ ba chen ngang: vừa chốt thỏa thuận thì kẻ hớt tay trên xuất hiện khiến cục diện xoay chiều',
+      'Manh mối liên hoàn: vật thu được không phải đồ dùng ngay mà là mật mã/tọa độ trỏ tới cơ duyên lớn hơn trong thế giới này',
+      'Đòi hỏi giao dịch đổi ngang: đối phương không cần tiền Lạc Viên, chỉ cần 1 thông tin hoặc vật phẩm cụ thể từ thế giới này',
+      'Dấu vết cốt truyện lệch trục: sự kiện này tiết lộ một nhánh cốt truyện đã bị tác động hiệu ứng cánh bướm từ trước',
+    ],
+  },
+  hub: {
+    tones: [
+      'Giao dịch hời & săn đồ độc lạ tại Chợ Giao Dịch Lạc Viên',
+      'Tin đồn hậu trường giữa các Lạc Viên & biến động bảng Đấu Trường',
+      'Cơ duyên cường hóa / giám định / mở rương tại khu chuyên trách',
+      'Đời thường náo nhiệt pha chút kỳ quái tại Quảng trường & Quán rượu Hư Không',
+      'Lời mời hợp tác / tuyển mộ ngắn hạn từ Mạo Hiểm Đoàn hoặc Chức Công Giả',
+    ],
+    hooks: [
+      'Trước một sạp hàng không biển hiệu cuối Chợ Giao Dịch bày vài món trang bị phủ bụi có ánh sáng lập lòe kỳ lạ',
+      'Bảng thông báo Đấu Trường vừa nhảy lên một kèo thách đấu hoặc tin đồn về kẻ giữ hạng cao vừa đổi lối đánh',
+      'Trong quán rượu Hư Không, hai Khế Ước Giả cựu binh đang hạ giọng tranh luận về một thế giới sắp mở cổng',
+      'Cạnh Sảnh Cường Hóa có tiếng kêu ai oán sau một pha đập đồ xịt kèm lời rao bán gấp vật liệu hồi vốn',
+      'Tín hiệu từ Mạo Hiểm Đoàn hoặc Thương Minh gửi tới một đơn ủy thác ngắn cần người có nghề hoặc chỉ số phù hợp',
+      'Một Chức Công Giả mặt mũi bơ phờ vì thiếu 1 nguyên liệu lẻ đang rao đổi công thức / dịch vụ giám định giá hời',
+      'Đám đông đang xúm quanh một quầy "Hộp mù / Rương vô chủ" mới được trục vớt từ Hư Không Chi Thụ',
+      'Ở góc sảnh nghỉ ngơi, một tùy tùng hoặc thương nhân dị tộc đang tò mò quan sát trang bị trên người bạn',
+      'Trên kênh giao dịch nội bộ Lạc Viên chợt nổi lên một tin rao khẩn với mức giá thấp bất thường trong 10 phút',
+      'Trước lối vào khu Phòng Tập Luyện có người treo bảng tìm đối thủ đấu tập thử chiêu thức mới không tính thắng thua',
+    ],
+    actors: [
+      'Thương nhân lưu động của Thương Minh / Hư Không Thương Hội',
+      'Khế Ước Giả vừa sống sót trở về từ Thế Giới Chiến Tranh, đang xả bớt đồ thừa',
+      'Chức Công Giả chuyên rèn / pha chế dược tễ đang tìm nguyên liệu lạ',
+      'Đại diện Mạo Hiểm Đoàn đang dò tìm nhân tài mới nổi',
+      'Đối thủ tiềm năng trên Bảng Xếp Hạng Đấu Trường',
+      'Kẻ buôn tin tức nắm giữ hồ sơ thế giới phái sinh hiếm',
+      'Cựu binh Lạc Viên kỳ quặc thích đánh cược hoặc đố vui đổi quà',
+      'NPC công chứng đang làm quen với nhịp sống tại Trung Tâm Lạc Viên',
+    ],
+    twists: [
+      'Ép giá bằng Mị lực / Trí tuệ: nhận ra khuyết điểm món hàng để mua lại với giá rẻ hơn nhiều',
+      'Đổi hàng thay tiền: đối phương thiếu Lạc Viên Tệ/đồ tiêu hao đặc thù chứ không muốn bán đứt',
+      'Kèm điều kiện đấu tập / thử tay nghề trước khi chịu bán bí kíp hoặc nhận lời hợp tác',
+      'Món đồ tưởng phế phẩm lại ghép bộ vừa khít với kỹ năng hoặc huyết thống bạn đang có',
+      'Khách quen đường dài: giúp dọn sạch hàng tồn hoặc chỉ điểm đúng thứ họ cần sẽ được giảm giá ở kỳ nghỉ sau',
+      'Cạnh tranh mua hàng: một Khế Ước Giả khác cũng nhắm trúng món đó, buộc phải đấu giá hoặc thỏa thuận chia sẻ',
+      'Tin tình báo miễn phí kèm theo món hàng vô tình hé lộ mẹo sinh tồn cho thế giới kế tiếp',
+      'Cơ hội dùng tạm chip/tiền lẻ thử vận may hoặc ký hợp đồng gia công nhanh trước giờ truyền tống',
+    ],
+  },
+};
+
+function rollUnbiasedIdx(len) {
+  if (!len || len <= 1) return 0;
+  if (typeof crypto !== 'undefined' && crypto && typeof crypto.getRandomValues === 'function') {
+    const buf = new Uint32Array(1);
+    const limit = Math.floor(4294967296 / len) * len;
+    do { crypto.getRandomValues(buf); } while (buf[0] >= limit);
+    return buf[0] % len;
+  }
+  return Math.floor(Math.random() * len);
+}
+
+function pickSeedItem(arr) {
+  return arr[rollUnbiasedIdx(arr.length)];
+}
+
+function isInActiveCombat(sd) {
+  try {
+    if (!sd || typeof sd !== 'object') return false;
+    const mc = sd['Nhân vật chính'] || {};
+    const st = mc['Trạng thái'] || {};
+    const target = String(st['Mục tiêu giao tranh'] || '').trim();
+    if (target && !/^(không|trống|none|-)$/i.test(target)) return true;
+    const npcs = sd['Hồ sơ nhân vật'];
+    if (npcs && typeof npcs === 'object') {
+      for (const k of Object.keys(npcs)) {
+        const c = npcs[k];
+        if (!c || typeof c !== 'object') continue;
+        if (c['Hiện diện'] === 'Tại tràng' && c['Tình trạng'] !== 'Tử vong') {
+          if (/^(tử địch|kẻ thù|kẻ phản bội|đối thủ)$/i.test(String(c['Quan hệ chính thức'] || '').trim())) return true;
+        }
+      }
+    }
+  } catch {}
+  return false;
+}
+
+function detectEventScope(sd) {
+  const w = (sd && sd['Thế giới']) || {};
+  const wName = String(w['Tên thế giới'] || 'Trung tâm Lạc Viên').trim();
+  const wType = String(w['Loại thế giới'] || 'Trung tâm').trim();
+  const loc = String(w['Vị trí hiện tại'] || '').trim();
+  const isHub = /^trung\s*tâm$/i.test(wType) || /trung\s*tâm\s*lạc\s*viên|phòng\s*chuyên\s*thuộc|chợ\s*giao\s*dịch|đấu\s*trường/i.test(wName + ' ' + loc);
+  return { isHub, worldName: wName, worldType: wType };
+}
+
+function rollLhnvEventSeed(sd) {
+  const scope = detectEventScope(sd);
+  if (scope.isHub) {
+    const tbl = LHNV_EVENT_TABLES.hub;
+    return {
+      scopeLabel: 'Trung Tâm Lạc Viên',
+      worldName: scope.worldName,
+      tone: pickSeedItem(tbl.tones),
+      hook: pickSeedItem(tbl.hooks),
+      actor: pickSeedItem(tbl.actors),
+      twist: pickSeedItem(tbl.twists),
+    };
+  }
+  const tbl = LHNV_EVENT_TABLES.mission;
+  const tones = tbl.tonesByType[scope.worldType] || tbl.tonesByType['Phái sinh'];
+  return {
+    scopeLabel: `Thế Giới Nhiệm Vụ (${scope.worldType})`,
+    worldName: scope.worldName,
+    tone: pickSeedItem(tones),
+    hook: pickSeedItem(tbl.hooks),
+    actor: pickSeedItem(tbl.actors),
+    twist: pickSeedItem(tbl.twists),
+  };
+}
+
+function formatEventSeedBlock(seed) {
+  if (!seed) return '';
+  return [
+    '<LạcViênEventSeed>',
+    `[Hạt giống Kỳ Ngộ 4 Ô dự phòng (${seed.scopeLabel} · ${seed.worldName}) — CHỈ kích hoạt khi người chơi khám phá/mở cảnh mới hoặc vừa quay /event; đang giao tranh hoặc mạch chính tuyến gấp thì BỎ QUA]`,
+    `Ô 1 · Tông điệu: ${seed.tone}`,
+    `Ô 2 · Dẫn nhập: ${seed.hook}`,
+    `Ô 3 · Đối tượng: ${seed.actor}`,
+    `Ô 4 · Bước ngoặt: ${seed.twist}`,
+    '</LạcViênEventSeed>',
+  ].join('\n');
+}
+
+function readEventSeedStore() {
+  try {
+    const raw = readChatVars()[EVENT_STORE_KEY];
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (p && typeof p === 'object') return p;
+    }
+  } catch {}
+  return {};
+}
+
+function writeEventSeedStore(storeObj) {
+  writeChatVars({ [EVENT_STORE_KEY]: JSON.stringify(storeObj || {}) });
+}
+
+function resolveTurnEventSeed(uid, forceRoll = false, clearOnly = false) {
+  const cfg = readDiceConfig();
+  const key = String(uid);
+  let evStore = readEventSeedStore();
+  if (clearOnly) {
+    if (evStore[key]) {
+      delete evStore[key];
+      writeEventSeedStore(evStore);
+    }
+    return null;
+  }
+  const sd = readStatData();
+  if (forceRoll) {
+    const seed = rollLhnvEventSeed(sd);
+    const nextStore = { [key]: seed };
+    writeEventSeedStore(nextStore);
+    return seed;
+  }
+  if (cfg.eventMode === 'off') return null;
+  if (cfg.eventMode === 'manual') {
+    return evStore[key] || null;
+  }
+  if (cfg.eventMode === 'auto_peace') {
+    if (isInActiveCombat(sd)) return null;
+    if (evStore[key]) return evStore[key];
+    const seed = rollLhnvEventSeed(sd);
+    const nextStore = { [key]: seed };
+    writeEventSeedStore(nextStore);
+    return seed;
+  }
+  return null;
+}
+
+function prepareDice(opts = {}) {
   const uid = lastUserMessageId();
   let store = {};
   try { store = JSON.parse(readChatVars()[STORE_KEY] || '{}'); } catch { store = {}; }
 
+  const sideCount = getDicePerSide();
   const reqP = computeRequiredPDice(uid);
-  let pool = store[uid] ? expandPoolPDice(store[uid], reqP) : rollPool(reqP);
+  let pool = (store[uid] && !opts.forceRerollPool) ? expandPoolPDice(store[uid], reqP) : rollPool(reqP, sideCount);
   const nextStore = { [uid]: pool };
   const lockLine = computePlayerLockLine();
-  const fullOut = lockLine ? `${pool}\n${lockLine}` : pool;
+  const evSeed = resolveTurnEventSeed(uid, !!opts.forceRollEvent, !!opts.clearEvent);
+  const evBlock = evSeed ? formatEventSeedBlock(evSeed) : '';
+  const parts = [pool];
+  if (lockLine) parts.push(lockLine);
+  if (evBlock) parts.push(evBlock);
+  const fullOut = parts.join('\n');
   const ok = writeChatVars({ [STORE_KEY]: JSON.stringify(nextStore), [OUT_KEY]: fullOut });
   if (!ok) toastr.error('Không ghi được biến chat lhlv_dice', '🎲 Khóa Xúc Xắc');
   return fullOut;
 }
+
 
 function parseChosenFromSegment(seg) {
   const pairM = seg.match(/🎲\s*\[?([PEN]\d+)\]?\s*[=:]\s*(\d+)\s*(?:[,，;\/]|\bvà\b)\s*(?:🎲)?\s*\[?([PEN]\d+)\]?\s*[=:]\s*(\d+)\s*\(\s*(Bất\s*lợi|Lợi\s*thế)[^)\n]*?(?:chọn\s*[:：]?|→|->|:)\s*(?:(?:🎲)?\s*\[?[PEN]\d+\]?\s*[=:]\s*)?(\d+)[^)\n]*\)/i);
@@ -1510,5 +1826,298 @@ try {
   console.error('[Khóa Xúc Xắc v4] lỗi khởi động:', e);
   toastr.error(String(e), '🎲 Khóa Xúc Xắc v4 lỗi khởi động');
 }
+
+// ═══════════════════════════════════════════════════════════════
+// Giao diện tùy chỉnh Số Xúc Xắc (6–30) + Quay Kỳ Ngộ 4 Ô (Mở Rộng Lạc Ấn)
+// ═══════════════════════════════════════════════════════════════
+const DICE_CTL_OVERLAY_ID = 'lhlv-dice-ctl-overlay';
+const DICE_CTL_STYLE_ID = 'lhlv-dice-ctl-style';
+const DICE_CTL_HUB_ID = 'dice_event_ctl';
+
+(function initDiceControlUi() {
+  const h = getDiceHost();
+  const W = h.win;
+  const doc = h.doc;
+
+  try {
+    if (W && W.__LHLV_DICE_CTL__ && typeof W.__LHLV_DICE_CTL__.destroy === 'function') {
+      W.__LHLV_DICE_CTL__.destroy();
+    }
+  } catch {}
+
+  let overlayEl = null;
+  let styleEl = null;
+  let hubPollTimer = 0;
+  let dead = false;
+
+  const esc = (s) => String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  function getExtraHub() {
+    try { if (W && W.__LHLV_EXTRA_HUB__ && typeof W.__LHLV_EXTRA_HUB__.registerTool === 'function') return W.__LHLV_EXTRA_HUB__; } catch {}
+    try { if (typeof __LHLV_EXTRA_HUB__ !== 'undefined' && __LHLV_EXTRA_HUB__ && typeof __LHLV_EXTRA_HUB__.registerTool === 'function') return __LHLV_EXTRA_HUB__; } catch {}
+    return null;
+  }
+
+  function refreshHubBadge() {
+    try {
+      const hub = getExtraHub();
+      if (hub && typeof hub.refreshGrid === 'function') hub.refreshGrid();
+    } catch {}
+  }
+
+  function ensureStyles() {
+    if (!doc || !doc.head) return;
+    if (doc.getElementById(DICE_CTL_STYLE_ID)) return;
+    styleEl = doc.createElement('style');
+    styleEl.id = DICE_CTL_STYLE_ID;
+    styleEl.textContent = `
+      #${DICE_CTL_OVERLAY_ID} { position: fixed; inset: 0; z-index: 2147483050; background: rgba(6, 5, 10, 0.76); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; padding: 14px; font-family: "Segoe UI", system-ui, sans-serif; color: #f6efe9; }
+      #${DICE_CTL_OVERLAY_ID}.open { display: flex; }
+      #${DICE_CTL_OVERLAY_ID} * { box-sizing: border-box; }
+      .ldc-win { width: min(560px, 100%); max-height: 90vh; overflow: auto; border-radius: 14px; border: 1px solid rgba(230, 108, 122, 0.45); background: radial-gradient(ellipse at 50% 0%, rgba(222, 73, 86, 0.2), transparent 65%), linear-gradient(180deg, #1b0b10 0%, #0d0609 100%); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85); padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+      .ldc-hd { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid rgba(230, 108, 122, 0.28); }
+      .ldc-title { font-size: 16px; font-weight: 800; color: #ffe8eb; margin: 0; }
+      .ldc-close { border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: #f6efe9; border-radius: 8px; padding: 5px 10px; cursor: pointer; font-weight: 700; }
+      .ldc-card { border: 1px solid rgba(230, 108, 122, 0.28); background: rgba(24, 11, 16, 0.86); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 9px; }
+      .ldc-sec-ttl { font-size: 12.5px; font-weight: 700; color: #efb0b8; text-transform: uppercase; letter-spacing: .04em; }
+      .ldc-sub { font-size: 12px; color: #bfa4a8; line-height: 1.45; }
+      .ldc-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+      .ldc-btn { border: 1px solid rgba(230, 108, 122, 0.38); background: rgba(39, 17, 23, 0.9); color: #faeff0; font-size: 12px; font-weight: 600; padding: 6px 11px; border-radius: 8px; cursor: pointer; }
+      .ldc-btn:hover { border-color: #f46676; background: rgba(222, 73, 86, 0.22); }
+      .ldc-btn[data-on="1"], .ldc-btn-primary { border-color: #f46676; background: linear-gradient(135deg, #c93446, #64131f); color: #ffe8eb; }
+      .ldc-input { width: 84px; border: 1px solid rgba(230, 108, 122, 0.45); background: #0b0608; color: #ffe8eb; border-radius: 8px; padding: 6px 9px; font-size: 13px; }
+      .ldc-seed-box { border: 1px dashed rgba(230, 108, 122, 0.4); background: rgba(10, 5, 8, 0.8); border-radius: 8px; padding: 10px; font-size: 12px; line-height: 1.55; color: #f4e6e8; display: flex; flex-direction: column; gap: 4px; }
+    `;
+    doc.head.appendChild(styleEl);
+  }
+
+  function renderModal() {
+    if (!overlayEl || dead) return;
+    const cfg = readDiceConfig();
+    const uid = lastUserMessageId();
+    const curSeed = resolveTurnEventSeed(uid, false, false);
+    const presets = [6, 8, 12, 18, 24, 30];
+
+    overlayEl.innerHTML = `
+      <div class="ldc-win">
+        <div class="ldc-hd">
+          <h3 class="ldc-title">🎲 Xúc Xắc & Hạt Giống Kỳ Ngộ</h3>
+          <button type="button" class="ldc-close" data-act="close">✕</button>
+        </div>
+
+        <div class="ldc-card">
+          <div class="ldc-sec-ttl">1. Số lượng Xúc Xắc mỗi kho (P / N / E)</div>
+          <div class="ldc-sub">Hiện tại: <b>${cfg.dicePerSide}d100</b> mỗi kho (mặc định 12, khung an toàn 6–30). Áp dụng từ lượt mới; khi mở nhiều rương kho P vẫn tự mở rộng đủ dùng. Lệnh nhanh: <code>/dice-count 18</code></div>
+          <div class="ldc-row">
+            ${presets.map(n => `<button type="button" class="ldc-btn" data-act="set-dice" data-val="${n}" data-on="${cfg.dicePerSide === n ? '1' : '0'}">${n} viên</button>`).join('')}
+          </div>
+          <div class="ldc-row">
+            <span class="ldc-sub">Tùy chỉnh (6–30):</span>
+            <input type="number" class="ldc-input" min="${MIN_DICE_PER_SIDE}" max="${MAX_DICE_PER_SIDE}" value="${cfg.dicePerSide}" data-role="dice-input"/>
+            <button type="button" class="ldc-btn" data-act="apply-input">Lưu</button>
+          </div>
+        </div>
+
+        <div class="ldc-card">
+          <div class="ldc-sec-ttl">2. Hạt Giống Kỳ Ngộ 4 Ô (Chống lặp mô-típ)</div>
+          <div class="ldc-sub">Quay ngẫu nhiên 4 mảnh (Tông điệu · Dẫn nhập · Đối tượng · Bước ngoặt) tách riêng Thế Giới Nhiệm Vụ & Trung Tâm Lạc Viên. Lệnh nhanh: <code>/event</code></div>
+          <div class="ldc-row">
+            <button type="button" class="ldc-btn" data-act="set-evmode" data-val="off" data-on="${cfg.eventMode === 'off' ? '1' : '0'}">Tắt</button>
+            <button type="button" class="ldc-btn" data-act="set-evmode" data-val="manual" data-on="${cfg.eventMode === 'manual' ? '1' : '0'}">Thủ công (/event)</button>
+            <button type="button" class="ldc-btn" data-act="set-evmode" data-val="auto_peace" data-on="${cfg.eventMode === 'auto_peace' ? '1' : '0'}">Tự động ngoài giao tranh</button>
+          </div>
+          <div class="ldc-row">
+            <button type="button" class="ldc-btn ldc-btn-primary" data-act="roll-event">🎲 Quay Kỳ Ngộ Ngay</button>
+            ${curSeed ? '<button type="button" class="ldc-btn" data-act="clear-event">✕ Gỡ khỏi lượt này</button>' : ''}
+          </div>
+          ${curSeed ? `
+            <div class="ldc-seed-box">
+              <div><b>Bối cảnh:</b> ${esc(curSeed.scopeLabel)} · ${esc(curSeed.worldName)}</div>
+              <div><b>Ô 1 · Tông điệu:</b> ${esc(curSeed.tone)}</div>
+              <div><b>Ô 2 · Dẫn nhập:</b> ${esc(curSeed.hook)}</div>
+              <div><b>Ô 3 · Đối tượng:</b> ${esc(curSeed.actor)}</div>
+              <div><b>Ô 4 · Bước ngoặt:</b> ${esc(curSeed.twist)}</div>
+            </div>
+          ` : '<div class="ldc-sub"><i>Lượt này chưa gắn Hạt Giống Kỳ Ngộ (0 tốn token thừa).</i></div>'}
+        </div>
+      </div>
+    `;
+  }
+
+  function ensureModal() {
+    if (!doc || !doc.body) return;
+    ensureStyles();
+    const old = doc.getElementById(DICE_CTL_OVERLAY_ID);
+    if (old) old.remove();
+    overlayEl = doc.createElement('div');
+    overlayEl.id = DICE_CTL_OVERLAY_ID;
+    overlayEl.addEventListener('click', (e) => {
+      if (e.target === overlayEl) {
+        overlayEl.classList.remove('open');
+        return;
+      }
+      const btn = e.target.closest && e.target.closest('[data-act]');
+      if (!btn) return;
+      const act = btn.getAttribute('data-act');
+      if (act === 'close') {
+        overlayEl.classList.remove('open');
+      } else if (act === 'set-dice') {
+        const val = Number(btn.getAttribute('data-val'));
+        const next = saveDiceConfig({ dicePerSide: val });
+        if (typeof toastr !== 'undefined') toastr.success(`Đã đặt ${next.dicePerSide}d100 mỗi kho (áp dụng từ lượt mới)`, '🎲 Xúc Xắc');
+        renderModal();
+        refreshHubBadge();
+      } else if (act === 'apply-input') {
+        const inp = overlayEl.querySelector('[data-role="dice-input"]');
+        const next = saveDiceConfig({ dicePerSide: inp ? inp.value : DEFAULT_DICE_PER_SIDE });
+        if (typeof toastr !== 'undefined') toastr.success(`Đã đặt ${next.dicePerSide}d100 mỗi kho (áp dụng từ lượt mới)`, '🎲 Xúc Xắc');
+        renderModal();
+        refreshHubBadge();
+      } else if (act === 'set-evmode') {
+        const mode = btn.getAttribute('data-val');
+        saveDiceConfig({ eventMode: mode });
+        prepareDice();
+        renderModal();
+        refreshHubBadge();
+      } else if (act === 'roll-event') {
+        prepareDice({ forceRollEvent: true });
+        if (typeof toastr !== 'undefined') toastr.info('Đã quay Hạt Giống Kỳ Ngộ 4 Ô cho lượt này!', '🎲 Kỳ Ngộ');
+        renderModal();
+        refreshHubBadge();
+      } else if (act === 'clear-event') {
+        prepareDice({ clearEvent: true });
+        renderModal();
+        refreshHubBadge();
+      }
+    });
+    doc.body.appendChild(overlayEl);
+  }
+
+  function openModal() {
+    if (!overlayEl && doc && doc.body) ensureModal();
+    renderModal();
+    if (overlayEl) overlayEl.classList.add('open');
+  }
+
+  function tryRegisterHub() {
+    const hub = getExtraHub();
+    if (!hub) return false;
+    try {
+      hub.registerTool({
+        id: DICE_CTL_HUB_ID,
+        icon: '🎲',
+        title: 'Xúc Xắc & Kỳ Ngộ',
+        desc: 'Tùy chỉnh số lượng d100 (6–30) & Quay Hạt Giống Kỳ Ngộ 4 Ô',
+        order: 18.6,
+        getBadge: () => {
+          const cfg = readDiceConfig();
+          const hasEv = !!resolveTurnEventSeed(lastUserMessageId(), false, false);
+          return { text: cfg.dicePerSide + 'd100' + (hasEv ? ' · Kỳ ngộ' : ''), locked: false };
+        },
+        onOpen: openModal,
+      });
+      if (typeof hub.refreshGrid === 'function') hub.refreshGrid();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function registerSlashCommands() {
+    try {
+      const ctx = getCtx();
+      const parser = (W && W.SillyTavern && W.SillyTavern.getContext && W.SillyTavern.getContext().SlashCommandParser)
+        || (ctx && ctx.SlashCommandParser)
+        || (typeof SlashCommandParser !== 'undefined' ? SlashCommandParser : null);
+      if (!parser || typeof parser.addCommandObject !== 'function') return;
+
+      const safeAdd = (cmdDef) => {
+        try {
+          if (parser.commands && parser.commands[cmdDef.name]) return;
+          parser.addCommandObject(cmdDef);
+        } catch {}
+      };
+
+      safeAdd({
+        name: 'event',
+        aliases: ['kyngo'],
+        callback: () => {
+          prepareDice({ forceRollEvent: true });
+          const seed = resolveTurnEventSeed(lastUserMessageId(), false, false);
+          renderModal();
+          refreshHubBadge();
+          if (typeof toastr !== 'undefined') toastr.info('Đã quay Hạt Giống Kỳ Ngộ 4 Ô mới!', '🎲 Kỳ Ngộ LHNV');
+          return formatEventSeedBlock(seed);
+        },
+        helpString: 'Quay ngẫu nhiên Hạt Giống Kỳ Ngộ 4 Ô cho Luân Hồi Lạc Viên (chỉ dùng cho lượt hiện tại)',
+      });
+
+      safeAdd({
+        name: 'dice-count',
+        aliases: ['dicecount'],
+        callback: (_args, value) => {
+          const rawVal = String(value || '').trim();
+          if (!rawVal) {
+            const cur = getDicePerSide();
+            return `Số xúc xắc hiện tại: ${cur}d100 mỗi kho (hợp lệ: ${MIN_DICE_PER_SIDE}–${MAX_DICE_PER_SIDE}). Dùng: /dice-count 18`;
+          }
+          const next = saveDiceConfig({ dicePerSide: Number(rawVal) });
+          renderModal();
+          refreshHubBadge();
+          if (typeof toastr !== 'undefined') toastr.success(`Đã đặt ${next.dicePerSide}d100 mỗi kho (áp dụng từ lượt mới)`, '🎲 Xúc Xắc');
+          return `Đã đặt ${next.dicePerSide}d100 mỗi kho (áp dụng từ lượt mới).`;
+        },
+        helpString: 'Xem hoặc đổi số lượng xúc xắc d100 mỗi kho (6–30). VD: /dice-count 18',
+      });
+    } catch {}
+  }
+
+  ensureModal();
+  registerSlashCommands();
+  if (!tryRegisterHub() && W && typeof W.setInterval === 'function') {
+    let tries = 0;
+    hubPollTimer = W.setInterval(() => {
+      tries++;
+      if (dead || tryRegisterHub() || tries >= 25) {
+        W.clearInterval(hubPollTimer);
+        hubPollTimer = 0;
+      }
+    }, 800);
+  }
+
+  const ctlApi = {
+    open: openModal,
+    close: () => { if (overlayEl) overlayEl.classList.remove('open'); },
+    destroy: () => {
+      dead = true;
+      if (hubPollTimer && W) W.clearInterval(hubPollTimer);
+      try {
+        const hub = getExtraHub();
+        if (hub && typeof hub.unregisterTool === 'function') hub.unregisterTool(DICE_CTL_HUB_ID);
+      } catch {}
+      if (overlayEl && overlayEl.parentNode) overlayEl.parentNode.removeChild(overlayEl);
+      if (styleEl && styleEl.parentNode) styleEl.parentNode.removeChild(styleEl);
+      overlayEl = null;
+      styleEl = null;
+    },
+    _test: {
+      readDiceConfig,
+      saveDiceConfig,
+      getDicePerSide,
+      rollPool,
+      computeRequiredPDice,
+      isInActiveCombat,
+      detectEventScope,
+      rollLhnvEventSeed,
+      formatEventSeedBlock,
+      prepareDice,
+      auditReply,
+    },
+  };
+  try { if (W) W.__LHLV_DICE_CTL__ = ctlApi; } catch {}
+  try { if (typeof window !== 'undefined') window.__LHLV_DICE_CTL__ = ctlApi; } catch {}
+  try { globalThis.__LHLV_DICE_CTL__ = ctlApi; } catch {}
+})();
 
 // LHNV-REMOTE-END
