@@ -1,4 +1,4 @@
-// LHNV-REMOTE mvu-schema.js 7.11.19
+// LHNV-REMOTE mvu-schema.js 7.11.20
 // mvu-schema.js — Luân Hồi Lạc Viên · MVU Schema chuẩn hóa (v2.1 — Hardened Zod v4)
 
 let registerMvuSchema;
@@ -603,8 +603,9 @@ const computeDerivedFallback = (lucVi, realLucVi, mainProf, secProfs, bloodlines
       }
     }
   }
-  const isAgiWep = /(tầm xa|súng|cung|nỏ|dao găm|đoản đao|đoản kiếm|tế kiếm|phi đao|kiếm liễu|liễu kiếm|rapier|chủy thủ|trảo|nhẹ|ám khí|phi tiêu|roi|mẫn tiệp)/.test(wepHint);
-  const basePhysAtk = isAgiWep ? (eff['Mẫn tiệp'] * 4) : (eff['Sức mạnh'] * 5);
+  const isRangedWep = /(tầm xa|súng|cung|nỏ|phi đao|ám khí|phi tiêu)/.test(wepHint);
+  const isFinesseWep = !isRangedWep && /(dao găm|đoản đao|đoản kiếm|tế kiếm|kiếm liễu|liễu kiếm|rapier|chủy thủ|trảo|nhẹ|roi|mẫn tiệp)/.test(wepHint);
+  const basePhysAtk = isRangedWep ? (eff['Mẫn tiệp'] * 4) : (isFinesseWep ? Math.max(eff['Sức mạnh'] * 5, eff['Mẫn tiệp'] * 4) : (eff['Sức mạnh'] * 5));
   return {
     'Vật lý ATK': Math.max(0, roundVal(basePhysAtk + physWepAtk + nonWepAtk)),
     'Vật lý DEF': Math.max(0, roundVal(eff['Thể chất'] * 2 + totalDef)),
