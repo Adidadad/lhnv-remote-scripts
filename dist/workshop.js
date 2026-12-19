@@ -1,4 +1,4 @@
-// LHNV-REMOTE workshop.js 7.11.21
+// LHNV-REMOTE workshop.js 7.11.22
 // ═══════════════════════════════════════════════════════════════════════════
 // Xưởng Sáng Tạo Lạc Viên · Quản lý gói mở rộng cục bộ & cầu nối Web Workshop
 // Phiên bản: 1.2.1 | Cho: Luân Hồi Lạc Viên
@@ -783,7 +783,7 @@
           kind: 'character',
           op: 'add',
           data: normalizeEntry({
-            name: `[mvu_plot]Nhân Vật: ${charName}`,
+            name: `Nhân Vật: ${charName}`,
             enabled: true,
             strategy: { type: 'selective', keys: [charName] },
             position: { type: 'before_character_definition', role: 'system', depth: 4, order: 201 },
@@ -3831,7 +3831,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
             kind: 'character',
             op: 'add',
             data: normalizer.normalizeEntry({
-              name: `[mvu_plot]Nhân Vật: ${nm}`,
+              name: `Nhân Vật: ${nm}`,
               enabled: true,
               strategy: { type: 'selective', keys },
               position: { type: 'before_character_definition', role: 'system', depth: 4, order: 201 },
