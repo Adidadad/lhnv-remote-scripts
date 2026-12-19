@@ -1,4 +1,4 @@
-// LHNV-REMOTE opening.js 7.11.22
+// LHNV-REMOTE opening.js 7.11.23
 // Mở Đầu Luân Hồi Lạc Viên v4.1 (Lục Đại Lạc Viên · 6 Ấn Ký Gốc + Remote Worldbook 3-Way Merge)
 // - Nhúng offline 6 ấn ký chính thức (Wheel of Fortune, Justiciar, Door, Sun, Everlasting, Mother) làm ảnh nền & huy hiệu nút chọn.
 // - Bảng màu toàn cục (Landing + Setup + Kho Bản Lưu + Radar) đồng bộ sắc độ thực tế từng ấn ký gốc.
@@ -92,6 +92,7 @@
     const used = new Set();
     const report = { 'Cập nhật': 0, 'Thêm mới': 0, 'Xóa': 0, 'Không đổi': 0, 'Giữ nguyên': [] };
     let nextUid = curList.reduce((m, e) => Math.max(m, (Number(e.uid) || 0) + 1), 0);
+    let maxOfficialDisp = -1;
     const same = (a, b) => {
       const strip = ({ uid, disable, displayIndex, extensions, ...rest }) => {
         const ext = extensions && typeof extensions === 'object' ? { ...extensions } : undefined;
@@ -109,32 +110,55 @@
         nextUid += 1;
         const cloned = JSON.parse(JSON.stringify(n));
         cloned.uid = uid;
-        cloned.displayIndex = uid;
-        if (cloned.extensions && typeof cloned.extensions === 'object') cloned.extensions.display_index = uid;
+        cloned.displayIndex = n.displayIndex != null ? n.displayIndex : uid;
+        if (cloned.extensions && typeof cloned.extensions === 'object') cloned.extensions.display_index = cloned.displayIndex;
+        if (cloned.displayIndex != null) maxOfficialDisp = Math.max(maxOfficialDisp, Number(cloned.displayIndex) || 0);
         out[uid] = cloned;
         report['Thêm mới'] += 1;
       } else if (isOrig(c) || F.has(k)) {
         const cloned = JSON.parse(JSON.stringify(n));
         cloned.uid = c.uid;
-        cloned.displayIndex = c.displayIndex == null ? n.displayIndex : c.displayIndex;
+        cloned.displayIndex = n.displayIndex != null ? n.displayIndex : (c.displayIndex != null ? c.displayIndex : c.uid);
         cloned.disable = !!c.disable;
         if (cloned.extensions && typeof cloned.extensions === 'object' && cloned.displayIndex != null) {
           cloned.extensions.display_index = cloned.displayIndex;
         }
+        if (cloned.displayIndex != null) maxOfficialDisp = Math.max(maxOfficialDisp, Number(cloned.displayIndex) || 0);
         out[c.uid] = cloned;
         if (same(c, cloned)) report['Không đổi'] += 1;
         else report['Cập nhật'] += 1;
       } else {
-        out[c.uid] = c;
+        const kept = JSON.parse(JSON.stringify(c));
+        const targetDisp = n.displayIndex != null ? n.displayIndex : (kept.displayIndex != null ? kept.displayIndex : kept.uid);
+        kept.displayIndex = targetDisp;
+        if (kept.extensions && typeof kept.extensions === 'object' && targetDisp != null) {
+          kept.extensions.display_index = targetDisp;
+        }
+        if (targetDisp != null) maxOfficialDisp = Math.max(maxOfficialDisp, Number(targetDisp) || 0);
+        out[c.uid] = kept;
         report['Giữ nguyên'].push(k);
       }
     }
     const nextNames = new Set(byUid(next || {}).map((n) => String(n && (n.comment != null ? n.comment : n.name) || '')));
+    const customKept = [];
     for (const c of curList) {
       if (used.has(c)) continue;
       const k = String(c && (c.comment != null ? c.comment : c.name) || '');
       if (!nextNames.has(k) && (isOrig(c) || F.has(k) || R.has(k))) report['Xóa'] += 1;
-      else out[c.uid] = c;
+      else customKept.push(c);
+    }
+    customKept.sort((a, b) => {
+      const da = a.displayIndex != null ? Number(a.displayIndex) : Number(a.uid);
+      const db = b.displayIndex != null ? Number(b.displayIndex) : Number(b.uid);
+      return da - db;
+    });
+    let customDisp = maxOfficialDisp;
+    for (const c of customKept) {
+      const kept = JSON.parse(JSON.stringify(c));
+      customDisp += 1;
+      kept.displayIndex = customDisp;
+      if (kept.extensions && typeof kept.extensions === 'object') kept.extensions.display_index = customDisp;
+      out[c.uid] = kept;
     }
     return { entries: out, report };
   }
