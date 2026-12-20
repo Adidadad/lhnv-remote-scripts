@@ -1,4 +1,4 @@
-// LHNV-REMOTE mvu-schema.js 7.11.28
+// LHNV-REMOTE mvu-schema.js 7.11.29
 // mvu-schema.js — Luân Hồi Lạc Viên · MVU Schema chuẩn hóa (v2.1 — Hardened Zod v4)
 
 let registerMvuSchema;
@@ -509,10 +509,16 @@ const computeDerivedFallback = (lucVi, realLucVi, mainProf, secProfs, bloodlines
     if ((cur / mx) <= 0.2) return 0.7;
     return 1;
   };
+  const parseNumVal = raw => {
+    if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
+    if (raw == null) return 0;
+    const m = String(raw).trim().match(/^[+]?\s*(-?\d+(?:\.\d+)?)/);
+    return m ? Number(m[1]) : 0;
+  };
   const mainWep = isPlainObj(eq['Vũ khí chính']) ? eq['Vũ khí chính'] : {};
   const offWep = isPlainObj(eq['Vũ khí phụ']) ? eq['Vũ khí phụ'] : {};
-  const mainRawAtk = Number(mainWep['Sức tấn công']) || 0;
-  const offRawAtk = Number(offWep['Sức tấn công']) || 0;
+  const mainRawAtk = parseNumVal(mainWep['Sức tấn công'] ?? mainWep['Sức Tấn Công'] ?? mainWep['Công kích'] ?? mainWep['Sát thương'] ?? 0);
+  const offRawAtk = parseNumVal(offWep['Sức tấn công'] ?? offWep['Sức Tấn Công'] ?? offWep['Công kích'] ?? offWep['Sát thương'] ?? 0);
   const hasMainWep = isNamedWep(mainWep) || mainRawAtk > 0;
   const activeSlot = hasMainWep ? 'Vũ khí chính' : 'Vũ khí phụ';
   const inactiveSlot = hasMainWep ? 'Vũ khí phụ' : 'Vũ khí chính';
@@ -520,7 +526,7 @@ const computeDerivedFallback = (lucVi, realLucVi, mainProf, secProfs, bloodlines
   const activeWepAtk = Math.round((hasMainWep ? mainRawAtk : offRawAtk) * durabilityFactor(activeWep));
   const wepHint = `${activeWep['Loại hình'] || ''} ${activeWep['Danh xưng'] || ''}`.toLowerCase();
   const isDualWep = /(song\s*công|ma\s*kiếm|vật\s*phép)/.test(wepHint);
-  const isPureMagWep = !isDualWep && /(pháp\s*trượng|gậy\s*phép|ma\s*trượng|trượng\s*phép|ma\s*đạo\s*thư|thuần\s*phép|vũ\s*khí\s*phép)/.test(wepHint);
+  const isPureMagWep = !isDualWep && /(pháp\s*trượng|gậy\s*phép|ma\s*trượng|trượng\s*phép|đũa\s*phép|quyền\s*trượng|ma\s*đạo\s*thư|thuần\s*phép|vũ\s*khí\s*phép|pháp\s*khí)/.test(wepHint);
   const physWepAtk = isPureMagWep ? 0 : activeWepAtk;
   const magWepAtk = (isPureMagWep || isDualWep) ? activeWepAtk : 0;
   let nonWepAtk = 0;
@@ -543,10 +549,12 @@ const computeDerivedFallback = (lucVi, realLucVi, mainProf, secProfs, bloodlines
     }
     return hits;
   };
-  const magAtkRe = /(?:phép\s*thuật\s*atk|công\s*phép|ma\s*công|atk\s*phép(?:\s*thuật)?|matk)\s*[:：]?\s*\+(\d+)(?![\d.,]*\s*%)/gi;
-  const magDefRe = /(?:phép\s*thuật\s*def|kháng\s*phép(?:\s*thuật)?|thủ\s*phép|ma\s*kháng|def\s*phép(?:\s*thuật)?|mdef)\s*[:：]?\s*\+(\d+)(?![\d.,]*\s*%)/gi;
+  const magAtkRe = /(?:phép\s*thuật\s*atk|công\s*phép|ma\s*công|atk\s*phép(?:\s*thuật)?|matk)\s*[:：]?\s*\+\s*(\d+)(?![\d.,]*\s*%)/gi;
+  const magDefRe = /(?:phép\s*thuật\s*def|kháng\s*phép(?:\s*thuật)?|thủ\s*phép|ma\s*kháng|def\s*phép(?:\s*thuật)?|mdef)\s*[:：]?\s*\+\s*(\d+)(?![\d.,]*\s*%)/gi;
+  const physAtkRe = /(?:vật\s*lý\s*atk|công\s*vật\s*lý|sức\s*tấn\s*công|công\s*kích|(?<![a-zA-ZÀ-ỹ])atk(?!\s*phép))\s*[:：]?\s*\+\s*(\d+)(?![\d.,]*\s*%)/gi;
+  const physDefRe = /(?:vật\s*lý\s*def|thủ\s*vật\s*lý|phòng\s*thủ|phòng\s*ngự|(?<![a-zA-ZÀ-ỹ])def(?!\s*phép))\s*[:：]?\s*\+\s*(\d+)(?![\d.,]*\s*%)/gi;
   const statFoldMap = new Map(STAT_NAMES.map(s => [normFold(s), s]));
-  const scanMagicText = (txt, isActiveSlot, allowMagAtk) => {
+  const scanMagicText = (txt, isActiveSlot, allowMagAtk, baseItemAtk = 0, baseItemDef = 0) => {
     if (!txt) return;
     let mm;
     if (allowMagAtk) {
@@ -555,26 +563,39 @@ const computeDerivedFallback = (lucVi, realLucVi, mainProf, secProfs, bloodlines
         const mv = Number(mm[1]) || 0;
         if (mv > 0 && !(isActiveSlot && magWepAtk > 0 && mv === magWepAtk)) bonusMagAtk += mv;
       }
+      physAtkRe.lastIndex = 0;
+      while ((mm = physAtkRe.exec(txt)) !== null) {
+        const pv = Number(mm[1]) || 0;
+        if (pv > 0 && !(isActiveSlot && physWepAtk > 0 && pv === physWepAtk) && !(baseItemAtk > 0 && pv === baseItemAtk)) nonWepAtk += pv;
+      }
     }
     magDefRe.lastIndex = 0;
     while ((mm = magDefRe.exec(txt)) !== null) {
       const dv = Number(mm[1]) || 0;
       if (dv > 0) bonusMagDef += dv;
     }
+    physDefRe.lastIndex = 0;
+    while ((mm = physDefRe.exec(txt)) !== null) {
+      const pdv = Number(mm[1]) || 0;
+      if (pdv > 0 && !(baseItemDef > 0 && pdv === baseItemDef)) totalDef += pdv;
+    }
   };
   for (const [slot, item] of Object.entries(eq)) {
     if (!isPlainObj(item)) continue;
     const df = durabilityFactor(item);
-    totalDef += Math.round((Number(item['Phòng thủ']) || 0) * df);
+    const baseItemDef = Math.round(parseNumVal(item['Phòng thủ'] ?? item['Phòng Thủ'] ?? item['Phòng ngự'] ?? 0) * df);
+    const baseItemAtk = Math.round(parseNumVal(item['Sức tấn công'] ?? item['Sức Tấn Công'] ?? item['Công kích'] ?? item['Sát thương'] ?? 0) * df);
+    totalDef += baseItemDef;
     const allowMagAtk = slot !== inactiveSlot;
     if (slot !== 'Vũ khí chính' && slot !== 'Vũ khí phụ') {
-      nonWepAtk += Math.round((Number(item['Sức tấn công']) || 0) * df);
+      nonWepAtk += baseItemAtk;
     }
     if (df <= 0) continue;
-    if (allowMagAtk) bonusMagAtk += Math.round((Number(item['Phép thuật ATK']) || 0) * df);
-    bonusMagDef += Math.round((Number(item['Phép thuật DEF']) || 0) * df);
+    if (allowMagAtk) bonusMagAtk += Math.round(parseNumVal(item['Phép thuật ATK']) * df);
+    bonusMagDef += Math.round(parseNumVal(item['Phép thuật DEF']) * df);
     if (typeof item['Hiệu ứng'] === 'string' && item['Hiệu ứng']) {
-      scanMagicText(item['Hiệu ứng'], slot === activeSlot, allowMagAtk);
+      scanAffixStats(item['Hiệu ứng']);
+      scanMagicText(item['Hiệu ứng'], slot === activeSlot, allowMagAtk, baseItemAtk, baseItemDef);
     }
     if (Array.isArray(item['Phụ tố'])) {
       for (const af of item['Phụ tố']) {
@@ -583,14 +604,14 @@ const computeDerivedFallback = (lucVi, realLucVi, mainProf, secProfs, bloodlines
           const descStr = String(af['Mô tả'] || '');
           const got = scanAffixStats(statStr);
           if (got === 0 && descStr) scanAffixStats(descStr);
-          const beforeMag = bonusMagAtk + bonusMagDef;
-          if (statStr) scanMagicText(statStr, slot === activeSlot, allowMagAtk);
-          if ((bonusMagAtk + bonusMagDef) === beforeMag && descStr) scanMagicText(descStr, slot === activeSlot, allowMagAtk);
+          const beforeMag = bonusMagAtk + bonusMagDef + nonWepAtk + totalDef;
+          if (statStr) scanMagicText(statStr, slot === activeSlot, allowMagAtk, baseItemAtk, baseItemDef);
+          if ((bonusMagAtk + bonusMagDef + nonWepAtk + totalDef) === beforeMag && descStr) scanMagicText(descStr, slot === activeSlot, allowMagAtk, baseItemAtk, baseItemDef);
         } else {
           const afText = String(af || '');
           if (!afText) continue;
           scanAffixStats(afText);
-          scanMagicText(afText, slot === activeSlot, allowMagAtk);
+          scanMagicText(afText, slot === activeSlot, allowMagAtk, baseItemAtk, baseItemDef);
         }
       }
     }
@@ -599,7 +620,7 @@ const computeDerivedFallback = (lucVi, realLucVi, mainProf, secProfs, bloodlines
         const gText = isPlainObj(gem) ? `${gem['Chỉ số'] || ''} ${gem['Hiệu ứng'] || ''} ${gem['Mô tả'] || ''}` : String(gem || '');
         if (!gText) continue;
         scanAffixStats(gText);
-        scanMagicText(gText, slot === activeSlot, allowMagAtk);
+        scanMagicText(gText, slot === activeSlot, allowMagAtk, baseItemAtk, baseItemDef);
       }
     }
   }

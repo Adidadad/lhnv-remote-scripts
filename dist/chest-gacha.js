@@ -1,4 +1,4 @@
-// LHNV-REMOTE chest-gacha.js 7.11.28
+// LHNV-REMOTE chest-gacha.js 7.11.29
 // ═══════════════════════════════════════════════════════════════
 // Mở Rương Báu Lạc Viên v1.0.0 — Luân Hồi Lạc Viên
 // - Hoạt động độc lập 100% qua Nút bấm & tự gắn nóng vào __LHLV_EXTRA_HUB__ (nếu có)

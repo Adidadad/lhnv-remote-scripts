@@ -1,4 +1,4 @@
-// LHNV-REMOTE sync-opening-stats.js 7.11.28
+// LHNV-REMOTE sync-opening-stats.js 7.11.29
 // ═══════════════════════════════════════════════════════════════
 // Đồng Bộ Lục Vi Mở Đầu
 // Đọc dòng "> Thuộc Tính Lục Vi: ..." của đoạn mở đầu [kscg]
