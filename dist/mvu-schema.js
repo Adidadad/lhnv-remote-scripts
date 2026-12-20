@@ -1,4 +1,4 @@
-// LHNV-REMOTE mvu-schema.js 7.11.25
+// LHNV-REMOTE mvu-schema.js 7.11.26
 // mvu-schema.js — Luân Hồi Lạc Viên · MVU Schema chuẩn hóa (v2.1 — Hardened Zod v4)
 
 let registerMvuSchema;
@@ -944,13 +944,15 @@ const abilitySchema = z.preprocess(
   z.object({
     'Danh xưng': shortStr(120),
     'Cấp độ': numRange(1, 1, 100),
-    'Loại hình': safeEnum(['Chủ động', 'Bị động', 'Bích chướng', 'Ấn ký', 'Lĩnh vực', 'Khác'], 'Chủ động', {
+    'Loại hình': safeEnum(['Chủ động', 'Bị động', 'Công pháp', 'Bích chướng', 'Ấn ký', 'Lĩnh vực', 'Khác'], 'Chủ động', {
       'nội tại': 'Bị động', 'hào quang': 'Lĩnh vực', 'buff': 'Bị động', 'debuff': 'Khác', 'đặc tính': 'Bị động',
+      'nội công': 'Công pháp', 'ngoại công': 'Công pháp', 'tâm pháp': 'Công pháp', 'võ công': 'Công pháp', 'tu luyện': 'Công pháp',
       'bích chướng thuộc tính': 'Bích chướng', 'bích chướng thuộc tính · bị động': 'Bích chướng',
     }, (_raw, low) => {
       if (low.includes('bích chướng')) return 'Bích chướng';
       if (low.includes('ấn ký') || low.includes('dâm ấn') || low.includes('dâm văn')) return 'Ấn ký';
       if (low.includes('lĩnh vực') || low.includes('hào quang')) return 'Lĩnh vực';
+      if (low.includes('công pháp') || low.includes('nội công') || low.includes('ngoại công') || low.includes('tâm pháp')) return 'Công pháp';
       if (low.includes('bị động') || low.includes('nội tại') || low.includes('đặc tính')) return 'Bị động';
       if (low.includes('chủ động')) return 'Chủ động';
       if (low.includes('debuff') || low.includes('bất lợi')) return 'Khác';
@@ -971,6 +973,84 @@ const abilitySchema = z.preprocess(
     'Thời gian còn lại': shortStr(80, 'Vĩnh viễn'),
     'Số tầng cộng dồn': numRange(0, 0, 999),
   }).prefault({}),
+);
+
+const SKILL_TIER_CAPS = { 'Nhập môn': 30, 'Tinh thông': 50, 'Đại sư': 80, 'Tông sư': 100, 'Cực đạo': 100, 'Không': 100 };
+const skillSchema = z.preprocess(
+  v => {
+    if (typeof v === 'string') return { 'Danh xưng': v.trim() };
+    if (!isPlainObj(v)) return {};
+    return pickKeyMap(v, [
+      ['Danh xưng', ['Danh Xưng', 'Tên', 'name']],
+      ['Cấp độ', ['Cấp Độ', 'Cấp', 'Lv', 'level']],
+      ['Loại hình', ['Loại Hình', 'Loại']],
+      ['Phẩm cấp', ['Phẩm Cấp', 'Phẩm chất', 'Phẩm Chất', 'Hạng']],
+      ['Nguồn gốc', ['Nguồn Gốc']],
+      ['Tiêu hao', ['Tiêu Hao']],
+      ['Mục tiêu', ['Mục Tiêu']],
+      ['Tầng cấp', ['Tầng Cấp', 'Cảnh giới']],
+      ['Sát thương', ['Sát Thương']],
+      ['Cộng thêm thuộc tính', ['Cộng Thêm Thuộc Tính', 'Cộng thuộc tính']],
+      ['Hiệu ứng', ['Hiệu Ứng', 'Hiệu quả', 'Hiệu Quả']],
+      ['Mô tả', ['Mô Tả', 'Nội dung']],
+      ['Thời gian duy trì', ['Thời Gian Duy Trì']],
+      ['Thời gian còn lại', ['Thời Gian Còn Lại']],
+      ['Số tầng cộng dồn', ['Số Tầng Cộng Dồn', 'Số tầng']],
+      ['Độ thuần thục', ['Độ Thuần Thục', 'Thuần thục', 'EXP', 'Kinh nghiệm']],
+    ]);
+  },
+  z.object({
+    'Danh xưng': shortStr(120),
+    'Cấp độ': numRange(1, 1, 100),
+    'Loại hình': safeEnum(['Chủ động', 'Bị động', 'Công pháp', 'Bích chướng', 'Ấn ký', 'Lĩnh vực', 'Khác'], 'Chủ động', {
+      'nội tại': 'Bị động', 'hào quang': 'Lĩnh vực', 'buff': 'Bị động', 'debuff': 'Khác', 'đặc tính': 'Bị động',
+      'nội công': 'Công pháp', 'ngoại công': 'Công pháp', 'tâm pháp': 'Công pháp', 'võ công': 'Công pháp', 'tu luyện': 'Công pháp',
+      'bích chướng thuộc tính': 'Bích chướng', 'bích chướng thuộc tính · bị động': 'Bích chướng',
+    }, (_raw, low) => {
+      if (low.includes('bích chướng')) return 'Bích chướng';
+      if (low.includes('ấn ký') || low.includes('dâm ấn') || low.includes('dâm văn')) return 'Ấn ký';
+      if (low.includes('lĩnh vực') || low.includes('hào quang')) return 'Lĩnh vực';
+      if (low.includes('công pháp') || low.includes('nội công') || low.includes('ngoại công') || low.includes('tâm pháp')) return 'Công pháp';
+      if (low.includes('bị động') || low.includes('nội tại') || low.includes('đặc tính')) return 'Bị động';
+      if (low.includes('chủ động')) return 'Chủ động';
+      if (low.includes('debuff') || low.includes('bất lợi')) return 'Khác';
+      return null;
+    }),
+    'Phẩm cấp': safeEnum(GRADE_12, 'F', GRADE_ALIAS, resolveGrade),
+    'Nguồn gốc': shortStr(180),
+    'Tiêu hao': shortStr(120, 'Không'),
+    'Mục tiêu': shortStr(180),
+    'Tầng cấp': safeEnum(['Không', 'Nhập môn', 'Tinh thông', 'Đại sư', 'Tông sư', 'Cực đạo'], 'Không', {
+      'sơ cấp': 'Nhập môn', 'chuyên tinh': 'Tinh thông',
+    }),
+    'Sát thương': shortStr(180),
+    'Cộng thêm thuộc tính': shortStr(180),
+    'Hiệu ứng': strRecord(480, 'Hiệu ứng'),
+    'Mô tả': shortStr(960),
+    'Thời gian duy trì': shortStr(80, 'Vĩnh viễn'),
+    'Thời gian còn lại': shortStr(80, 'Vĩnh viễn'),
+    'Số tầng cộng dồn': numRange(0, 0, 999),
+    'Độ thuần thục': numRange(0, 0, 1000),
+  }).prefault({}).transform(sk => {
+    const trainable =
+      sk['Loại hình'] === 'Chủ động' ||
+      sk['Loại hình'] === 'Công pháp' ||
+      sk['Loại hình'] === 'Lĩnh vực' ||
+      (sk['Tầng cấp'] !== 'Không' && sk['Loại hình'] !== 'Bích chướng' && sk['Loại hình'] !== 'Ấn ký');
+    if (!trainable) {
+      const { 'Độ thuần thục': _omit, ...rest } = sk;
+      return rest;
+    }
+    let lv = sk['Cấp độ'];
+    let exp = Math.max(0, Math.round(Number(sk['Độ thuần thục']) || 0));
+    const cap = SKILL_TIER_CAPS[sk['Tầng cấp']] || 100;
+    while (exp >= 100 && lv < cap && (lv % 10 !== 0)) {
+      lv += 1;
+      exp -= 100;
+    }
+    if (lv >= cap || (lv % 10 === 0 && exp > 100)) exp = Math.min(100, exp);
+    return { ...sk, 'Cấp độ': lv, 'Độ thuần thục': Math.max(0, Math.min(100, exp)) };
+  }),
 );
 
 const awakeningStageSchema = z.preprocess(
@@ -1438,7 +1518,7 @@ const characterSchema = z.preprocess(
     'Nghề kiêm nhiệm': objRecord(professionSchema, 'Nghề phụ'),
     'Huyết thống': objRecord(bloodlineSchema, 'Huyết thống').optional(),
     'Thiên phú': objRecord(abilitySchema, 'Thiên phú'),
-    'Kỹ năng': objRecord(abilitySchema, 'Kỹ năng'),
+    'Kỹ năng': objRecord(skillSchema, 'Kỹ năng'),
     'Buff đặc tính': objRecord(abilitySchema, 'Buff'),
     'Trang bị': equipSlotsSchema,
     'Túi đồ': objRecord(itemSchema, 'Vật phẩm').transform(filterValidItems),
@@ -1768,7 +1848,7 @@ export const Schema = safeObj(z.object({
     'Huyết thống': objRecord(bloodlineSchema, 'Huyết thống'),
     'Thiên phú': objRecord(abilitySchema, 'Thiên phú'),
     'Trang bị': equipSlotsSchema,
-    'Kỹ năng': objRecord(abilitySchema, 'Kỹ năng'),
+    'Kỹ năng': objRecord(skillSchema, 'Kỹ năng'),
     'Buff đặc tính': objRecord(abilitySchema, 'Buff'),
   }).prefault({})),
 
