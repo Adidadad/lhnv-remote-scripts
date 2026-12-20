@@ -1,9 +1,9 @@
 {
   "name": "Sòng Bạc Lạc Viên",
-  "version": "1.4.0",
-  "tag": "casino-v1.4.0",
+  "version": "1.4.1",
+  "tag": "casino-v1.4.1",
   "file": "casino.bundle.js",
-  "h53": "00db29e9281910",
-  "bytes": 624585,
-  "updatedAt": "2026-12-20T07:10:04.401Z"
+  "h53": "061c13c359944c",
+  "bytes": 624483,
+  "updatedAt": "2026-12-20T07:24:56.083Z"
 }
