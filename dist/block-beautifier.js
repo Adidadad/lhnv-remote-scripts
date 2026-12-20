@@ -1,4 +1,4 @@
-// LHNV-REMOTE block-beautifier.js 7.11.30
+// LHNV-REMOTE block-beautifier.js 7.11.31
 // Làm Đẹp Khối Lạc Viên v1.9.0 (+ Chiến Trường Chiến Thuật: Thẻ đơn vị + Thứ tự hành động + Bản đồ lưới chiến thuật; Tương thích § + vá zero-width/markdown header, đệ quy <zw>/<content>/<story>/<blockquote>, tách khối chung <p>, ghép inline cùng dòng, nhận cột | stage_in, chống kẹt streamingProcessor, hiển thị khối hoàn chỉnh ngay khi đang streaming chống chớp & throttle 45ms/rAF, bỏ qua node phụ cuối #chat như .acu-wrapper, cache clone thẻ & hỗ trợ Tauri Tavern)
 // Tự động biến các khối 【...】 (chữ thuần từ CoT mới hoặc thẻ <div style="border-left:..."> cũ)
 // thành thẻ giao diện trực quan trực tiếp trên DOM của .mes_text.
