@@ -1,5 +1,5 @@
-// LHNV-REMOTE block-beautifier.js 7.11.27
-// Làm Đẹp Khối Lạc Viên v1.8.4 (Tương thích § + vá zero-width/markdown header, đệ quy <zw>/<content>/<story>/<blockquote>, tách khối chung <p>, ghép inline cùng dòng, nhận cột | stage_in, chống kẹt streamingProcessor, hiển thị khối hoàn chỉnh ngay khi đang streaming chống chớp & throttle 45ms/rAF, bỏ qua node phụ cuối #chat như .acu-wrapper, cache clone thẻ & hỗ trợ Tauri Tavern)
+// LHNV-REMOTE block-beautifier.js 7.11.28
+// Làm Đẹp Khối Lạc Viên v1.9.0 (+ Chiến Trường Chiến Thuật: Thẻ đơn vị + Thứ tự hành động + Bản đồ lưới chiến thuật; Tương thích § + vá zero-width/markdown header, đệ quy <zw>/<content>/<story>/<blockquote>, tách khối chung <p>, ghép inline cùng dòng, nhận cột | stage_in, chống kẹt streamingProcessor, hiển thị khối hoàn chỉnh ngay khi đang streaming chống chớp & throttle 45ms/rAF, bỏ qua node phụ cuối #chat như .acu-wrapper, cache clone thẻ & hỗ trợ Tauri Tavern)
 // Tự động biến các khối 【...】 (chữ thuần từ CoT mới hoặc thẻ <div style="border-left:..."> cũ)
 // thành thẻ giao diện trực quan trực tiếp trên DOM của .mes_text.
 // Không dùng iframe, không sửa dữ liệu tin nhắn gốc nên Khóa Xúc Xắc d100 và MVU đọc bình thường.
@@ -29,6 +29,7 @@
     { re: /Khối kết toán thời gian/i, kind: 'time', icon: '⏱', color: '#00f2ff', label: 'Kết toán thời gian' },
     { re: /Nhật ký hành động/i, kind: 'action', icon: '⚔️', color: '#ff4d5e', label: 'Nhật ký hành động' },
     { re: /Thông tin khai chiến/i, kind: 'combat_init', icon: '🛡️', color: '#ff5252', label: 'Thông tin khai chiến' },
+    { re: /Chiến Trường Chiến Thuật|Bản Đồ Chiến Thuật/i, kind: 'tactical', icon: '🗺️', color: '#38bdf8', label: 'Chiến Trường Chiến Thuật' },
     { re: /Khối chiến đấu/i, kind: 'combat_wrap', icon: '⚔️', color: '#ff5252', label: 'Khối chiến đấu' },
     { re: /Khối phán định/i, kind: 'roll', icon: '🎲', color: '#ff9f1a', label: 'Phán định' },
     { re: /Thưởng Bích Chướng/i, kind: 'bich', icon: '💎', color: '#ffd700', label: 'Thưởng Bích Chướng Thuộc Tính' },
@@ -312,6 +313,159 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-c
 html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-kv {
   background: rgba(10, 11, 16, .62);
   border-color: rgba(255, 255, 255, .055);
+}
+
+/* === Chiến Trường Chiến Thuật (v1.9.0) === */
+.mes_text .lhnv-tac-env{
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;
+  padding:6px 10px;border-radius:7px;margin-bottom:8px;
+  background:linear-gradient(90deg,rgba(56,189,248,.11),rgba(15,23,42,.65));
+  border:1px solid rgba(56,189,248,.24);color:#cbd5e1;font-size:12px;line-height:1.4;
+}
+.mes_text .lhnv-tac-env-tag{
+  font-size:10.5px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;
+  color:#7dd3fc;padding:1px 6px;border-radius:4px;
+  background:rgba(56,189,248,.16);border:1px solid rgba(56,189,248,.32);flex-shrink:0;
+}
+.mes_text .lhnv-tac-sec{margin-top:9px;}
+.mes_text .lhnv-tac-sec:first-child{margin-top:0;}
+.mes_text .lhnv-tac-sec-title{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  margin-bottom:6px;padding-bottom:3px;border-bottom:1px dashed rgba(148,163,184,.22);
+  color:#e2e8f0;font-size:11.5px;font-weight:800;letter-spacing:.35px;text-transform:uppercase;
+}
+.mes_text .lhnv-tac-sec-meta{
+  color:#94a3b8;font-size:10.5px;font-weight:600;text-transform:none;letter-spacing:0;
+}
+.mes_text .lhnv-tac-units{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;
+}
+.mes_text .lhnv-tac-unit{
+  position:relative;padding:8px 9px;border-radius:8px;
+  background:rgba(15,23,42,.72);border:1px solid rgba(148,163,184,.18);
+  border-left:3px solid #94a3b8;display:flex;flex-direction:column;gap:5px;
+  min-width:0;box-sizing:border-box;
+}
+.mes_text .lhnv-tac-unit.is-ally{border-left-color:#10b981;background:linear-gradient(135deg,rgba(16,185,129,.10),rgba(15,23,42,.78) 65%);}
+.mes_text .lhnv-tac-unit.is-enemy{border-left-color:#ef4444;background:linear-gradient(135deg,rgba(239,68,68,.11),rgba(15,23,42,.78) 65%);}
+.mes_text .lhnv-tac-unit.is-neutral{border-left-color:#f59e0b;background:linear-gradient(135deg,rgba(245,158,11,.10),rgba(15,23,42,.78) 65%);}
+.mes_text .lhnv-tac-u-head{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:6px;min-width:0;
+}
+.mes_text .lhnv-tac-u-name{
+  font-size:12.5px;font-weight:800;color:#f8fafc;line-height:1.25;overflow-wrap:anywhere;
+}
+.mes_text .lhnv-tac-u-sub{
+  font-size:10.5px;font-weight:600;color:#94a3b8;margin-left:4px;white-space:nowrap;
+}
+.mes_text .lhnv-tac-u-coord{
+  flex-shrink:0;padding:1px 6px;border-radius:999px;font-size:10.5px;font-weight:700;
+  font-family:ui-monospace,Consolas,monospace;color:#7dd3fc;
+  background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.32);
+}
+.mes_text .lhnv-tac-u-bar{
+  display:grid;grid-template-columns:22px 1fr auto;align-items:center;gap:5px;font-size:10.5px;
+}
+.mes_text .lhnv-tac-u-blbl{color:#94a3b8;font-weight:700;}
+.mes_text .lhnv-tac-u-track{
+  height:6px;border-radius:999px;background:rgba(30,41,59,.95);overflow:hidden;
+  border:1px solid rgba(255,255,255,.06);
+}
+.mes_text .lhnv-tac-u-fill{height:100%;border-radius:999px;transition:width .25s ease;}
+.mes_text .lhnv-tac-u-fill.is-hp-ok{background:linear-gradient(90deg,#16a34a,#22c55e);}
+.mes_text .lhnv-tac-u-fill.is-hp-mid{background:linear-gradient(90deg,#d97706,#f59e0b);}
+.mes_text .lhnv-tac-u-fill.is-hp-low{background:linear-gradient(90deg,#b91c1c,#ef4444);}
+.mes_text .lhnv-tac-u-fill.is-ep{background:linear-gradient(90deg,#0284c7,#38bdf8);}
+.mes_text .lhnv-tac-u-bval{
+  color:#e2e8f0;font-weight:700;font-family:ui-monospace,Consolas,monospace;white-space:nowrap;
+}
+.mes_text .lhnv-tac-u-foot{
+  font-size:11px;color:#cbd5e1;line-height:1.35;overflow-wrap:anywhere;
+  border-top:1px solid rgba(148,163,184,.12);padding-top:4px;
+}
+.mes_text .lhnv-tac-order{
+  display:flex;flex-wrap:wrap;align-items:center;gap:5px 6px;
+}
+.mes_text .lhnv-tac-step{
+  display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:7px;
+  background:rgba(15,23,42,.78);border:1px solid rgba(148,163,184,.24);
+  color:#e2e8f0;font-size:11.5px;line-height:1.3;max-width:100%;box-sizing:border-box;
+  overflow-wrap:anywhere;
+}
+.mes_text .lhnv-tac-step.is-active{
+  background:linear-gradient(90deg,rgba(16,185,129,.22),rgba(56,189,248,.14));
+  border-color:rgba(52,211,153,.58);color:#ecfdf5;
+  box-shadow:0 0 10px rgba(16,185,129,.20);
+}
+.mes_text .lhnv-tac-step-num{
+  display:inline-flex;align-items:center;justify-content:center;
+  padding:0 5px;min-width:20px;height:17px;border-radius:4px;
+  font-size:10px;font-weight:800;font-family:ui-monospace,Consolas,monospace;
+  background:rgba(148,163,184,.20);color:#fde68a;flex-shrink:0;
+}
+.mes_text .lhnv-tac-step.is-active .lhnv-tac-step-num{
+  background:rgba(16,185,129,.34);color:#a7f3d0;
+}
+.mes_text .lhnv-tac-arrow{color:#64748b;font-weight:800;font-size:12px;}
+.mes_text .lhnv-tac-map-wrap{
+  overflow-x:auto;padding:6px;border-radius:9px;
+  background:rgba(8,13,23,.88);border:1px solid rgba(56,189,248,.22);
+}
+.mes_text .lhnv-tac-grid{
+  display:grid;
+  grid-template-columns:repeat(var(--tac-cols,6),minmax(46px,1fr));
+  grid-template-rows:repeat(var(--tac-rows,6),minmax(46px,auto));
+  gap:3px;min-width:calc(var(--tac-cols,6) * 49px);
+}
+.mes_text .lhnv-tac-cell{
+  position:relative;min-width:46px;min-height:46px;padding:12px 3px 3px;
+  border-radius:5px;box-sizing:border-box;
+  background:rgba(15,23,42,.72);border:1px solid rgba(148,163,184,.16);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+}
+.mes_text .lhnv-tac-coord{
+  position:absolute;top:2px;left:3px;font-size:8.5px;line-height:1;
+  color:rgba(148,163,184,.62);font-family:ui-monospace,Consolas,monospace;pointer-events:none;
+}
+.mes_text .lhnv-tac-cell.is-obstacle{
+  background:repeating-linear-gradient(-45deg,rgba(51,65,85,.72),rgba(51,65,85,.72) 5px,rgba(30,41,59,.88) 5px,rgba(30,41,59,.88) 10px);
+  border-color:rgba(148,163,184,.42);
+}
+.mes_text .lhnv-tac-cell.is-hazard{
+  background:rgba(168,85,247,.16);
+  border:1px dashed rgba(192,132,252,.62);
+}
+.mes_text .lhnv-tac-cell.is-obstacle.is-hazard{
+  background:repeating-linear-gradient(-45deg,rgba(126,34,206,.24),rgba(126,34,206,.24) 5px,rgba(30,41,59,.82) 5px,rgba(30,41,59,.82) 10px);
+  border:1px dashed rgba(192,132,252,.72);
+}
+.mes_text .lhnv-tac-obs-tag{
+  font-size:9px;color:#cbd5e1;text-align:center;line-height:1.15;
+  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;
+}
+.mes_text .lhnv-tac-tok{
+  display:inline-flex;align-items:center;justify-content:center;gap:2px;
+  max-width:100%;padding:1px 5px;border-radius:999px;
+  font-size:9.5px;font-weight:800;line-height:1.25;letter-spacing:.2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:help;
+  box-shadow:0 1px 4px rgba(0,0,0,.45);
+}
+.mes_text .lhnv-tac-tok.is-ally{background:rgba(16,185,129,.90);color:#042f2e;border:1px solid #6ee7b7;}
+.mes_text .lhnv-tac-tok.is-enemy{background:rgba(239,68,68,.90);color:#fef2f2;border:1px solid #fca5a5;}
+.mes_text .lhnv-tac-tok.is-neutral{background:rgba(245,158,11,.90);color:#451a03;border:1px solid #fde68a;}
+.mes_text .lhnv-tac-legend{
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:6px;
+  font-size:10.5px;color:#94a3b8;line-height:1.35;
+}
+.mes_text .lhnv-tac-lg-item{display:inline-flex;align-items:center;gap:4px;}
+.mes_text .lhnv-tac-dot{width:9px;height:9px;border-radius:999px;display:inline-block;}
+.mes_text .lhnv-tac-dot.is-ally{background:#10b981;}
+.mes_text .lhnv-tac-dot.is-enemy{background:#ef4444;}
+.mes_text .lhnv-tac-dot.is-neutral{background:#f59e0b;}
+.mes_text .lhnv-tac-dot.is-obs{border-radius:2px;background:#475569;border:1px solid #94a3b8;}
+.mes_text .lhnv-tac-dot.is-haz{border-radius:2px;background:rgba(168,85,247,.32);border:1px dashed #c084fc;}
+.mes_text .lhnv-tac-notes{
+  margin-top:5px;display:flex;flex-direction:column;gap:2px;font-size:11px;color:#cbd5e1;
 }
 `;
 
@@ -1376,6 +1530,399 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
     return card;
   }
 
+  function clampTacDim(n, fallback) {
+    const v = parseInt(n, 10);
+    if (!Number.isFinite(v) || v <= 0) return fallback;
+    return Math.max(3, Math.min(12, v));
+  }
+
+  function makeTacMonogram(name) {
+    const clean = String(name || '').replace(/\[[^\]]*\]/g, '').trim();
+    if (!clean) return '?';
+    const words = clean.split(/\s+/).filter(Boolean);
+    if (words.length >= 2) {
+      return (words[0][0] + words[words.length - 1][0]).toUpperCase();
+    }
+    return clean.slice(0, 3).toUpperCase();
+  }
+
+  function parseTacCoordOrRect(raw) {
+    const cells = [];
+    const s = String(raw || '');
+    const rectM = s.match(/\(\s*(\d+)\s*,\s*(\d+)\s*[-–—~]\s*(\d+)\s*,\s*(\d+)\s*\)/);
+    if (rectM) {
+      let x1 = parseInt(rectM[1], 10), y1 = parseInt(rectM[2], 10);
+      let x2 = parseInt(rectM[3], 10), y2 = parseInt(rectM[4], 10);
+      if (x1 > x2) { const t = x1; x1 = x2; x2 = t; }
+      if (y1 > y2) { const t = y1; y1 = y2; y2 = t; }
+      for (let y = y1; y <= y2; y++) {
+        for (let x = x1; x <= x2; x++) {
+          if (cells.length < 144) cells.push({ x, y });
+        }
+      }
+      return { cells, matched: rectM[0], label: `(${x1},${y1}-${x2},${y2})` };
+    }
+    const ptM = s.match(/\(\s*(\d+)\s*,\s*(\d+)\s*\)/);
+    if (ptM) {
+      const x = parseInt(ptM[1], 10), y = parseInt(ptM[2], 10);
+      cells.push({ x, y });
+      return { cells, matched: ptM[0], label: `(${x},${y})` };
+    }
+    return { cells, matched: '', label: '' };
+  }
+
+  function splitTacListItems(val) {
+    const s = String(val || '').trim();
+    if (!s) return [];
+    if (s.includes(';') || s.includes('；')) {
+      return s.split(/\s*[;；]\s*/).map((x) => x.trim()).filter(Boolean);
+    }
+    const coordPairs = s.match(/\([^)]*\d\s*,\s*\d[^)]*\)/g);
+    if (coordPairs && coordPairs.length >= 2) {
+      return s.split(/,(?![^(]*\))/).map((x) => x.trim()).filter(Boolean);
+    }
+    return [s];
+  }
+
+  function parseTacUnitLine(raw, faction) {
+    const text = String(raw || '').trim();
+    if (!text) return null;
+    const segs = text.split(/\s*[｜|]\s*/).map((s) => s.trim()).filter(Boolean);
+    let head = segs[0] || text;
+    let x = null, y = null;
+    const cm = head.match(/\(\s*(\d+)\s*,\s*(\d+)\s*\)/);
+    if (cm) {
+      x = parseInt(cm[1], 10);
+      y = parseInt(cm[2], 10);
+      head = head.replace(cm[0], '').trim();
+    }
+    let lv = '';
+    let hp = null, ep = null;
+    const extras = [];
+    for (let i = 1; i < segs.length; i++) {
+      const seg = segs[i];
+      if (!cm) {
+        const cm2 = seg.match(/\(\s*(\d+)\s*,\s*(\d+)\s*\)/);
+        if (cm2 && x === null) {
+          x = parseInt(cm2[1], 10);
+          y = parseInt(cm2[2], 10);
+          const rem = seg.replace(cm2[0], '').trim();
+          if (!rem) continue;
+        }
+      }
+      const hpM = seg.match(/^HP\s*[:：]?\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/i);
+      if (hpM) {
+        const cur = Number(hpM[1]), max = Number(hpM[2]);
+        hp = { cur, max, pct: max > 0 ? Math.max(0, Math.min(100, (cur / max) * 100)) : 0, text: `${hpM[1]}/${hpM[2]}` };
+        continue;
+      }
+      const hpPctM = seg.match(/^HP\s*[:：]?\s*(\d+(?:\.\d+)?)\s*%/i);
+      if (hpPctM) {
+        const pct = Math.max(0, Math.min(100, Number(hpPctM[1])));
+        hp = { cur: pct, max: 100, pct, text: `${pct}%` };
+        continue;
+      }
+      const epM = seg.match(/^EP\s*[:：]?\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/i);
+      if (epM) {
+        const cur = Number(epM[1]), max = Number(epM[2]);
+        ep = { cur, max, pct: max > 0 ? Math.max(0, Math.min(100, (cur / max) * 100)) : 0, text: `${epM[1]}/${epM[2]}` };
+        continue;
+      }
+      const epPctM = seg.match(/^EP\s*[:：]?\s*(\d+(?:\.\d+)?)\s*%/i);
+      if (epPctM) {
+        const pct = Math.max(0, Math.min(100, Number(epPctM[1])));
+        ep = { cur: pct, max: 100, pct, text: `${pct}%` };
+        continue;
+      }
+      if (/^(?:Lv\.?\s*\d+|Cấp\s*\d+|Giai\b|T[0-9]|Nhất|Nhị|Tam|Tứ|Ngũ|Lục|Thất|Bát|Cửu)/i.test(seg)) {
+        lv = lv ? `${lv} · ${seg}` : seg;
+        continue;
+      }
+      extras.push(seg);
+    }
+    return {
+      faction,
+      name: head.replace(/^[•\-–]\s*/, '').trim() || 'Đơn vị',
+      lv,
+      x,
+      y,
+      hp,
+      ep,
+      status: extras.join(' · '),
+      raw: text
+    };
+  }
+
+  function renderTacticalCard(meta, lines, richMap) {
+    const card = D.createElement('div');
+    card.className = 'lhnv-card';
+    card.style.setProperty('--lhnv-acc', meta.color);
+
+    let envText = '';
+    const units = [];
+    const orderSteps = [];
+    let mapInfo = null;
+    const obstacles = [];
+    const hazards = [];
+    const extraLines = [];
+    let curFaction = null;
+
+    for (const line of lines) {
+      const trimmed = String(line || '').trim();
+      if (!trimmed) continue;
+
+      const envM = trimmed.match(/^Môi trường\s*[:：]\s*(.*)$/i);
+      if (envM) { curFaction = null; envText = envText ? `${envText} · ${envM[1].trim()}` : envM[1].trim(); continue; }
+
+      const allyM = trimmed.match(/^(?:Phe ta|Đồng minh)\s*[:：]\s*(.*)$/i);
+      if (allyM) {
+        curFaction = 'ally';
+        if (allyM[1].trim()) {
+          const u = parseTacUnitLine(allyM[1], 'ally');
+          if (u) units.push(u);
+        }
+        continue;
+      }
+      const enemyM = trimmed.match(/^(?:Phe địch|Kẻ địch)\s*[:：]\s*(.*)$/i);
+      if (enemyM) {
+        curFaction = 'enemy';
+        if (enemyM[1].trim()) {
+          const u = parseTacUnitLine(enemyM[1], 'enemy');
+          if (u) units.push(u);
+        }
+        continue;
+      }
+      const neuM = trimmed.match(/^Trung lập\s*[:：]\s*(.*)$/i);
+      if (neuM) {
+        curFaction = 'neutral';
+        if (neuM[1].trim()) {
+          const u = parseTacUnitLine(neuM[1], 'neutral');
+          if (u) units.push(u);
+        }
+        continue;
+      }
+
+      if (curFaction && /^[•\-–]\s+/.test(trimmed)) {
+        const u = parseTacUnitLine(trimmed.replace(/^[•\-–]\s+/, ''), curFaction);
+        if (u) units.push(u);
+        continue;
+      }
+
+      const ordM = trimmed.match(/^Thứ tự hành động\s*[:：]\s*(.*)$/i);
+      if (ordM) {
+        curFaction = null;
+        const rawSteps = ordM[1].split(/\s*(?:->|→)\s*/).map((s) => s.trim()).filter(Boolean);
+        for (const st of rawSteps) orderSteps.push(st);
+        continue;
+      }
+
+      const mapM = trimmed.match(/^Bản đồ\s*[:：]\s*(.*)$/i);
+      if (mapM) {
+        curFaction = null;
+        const segs = mapM[1].split(/\s*[｜|]\s*/).map((s) => s.trim()).filter(Boolean);
+        let cols = 6, rows = 6, hasDim = false, scale = '', terrain = '';
+        for (const seg of segs) {
+          const dm = seg.match(/(\d+)\s*[×xX]\s*(\d+)/);
+          if (dm && !hasDim) {
+            cols = clampTacDim(dm[1], 6);
+            rows = clampTacDim(dm[2], 6);
+            hasDim = true;
+            const rem = seg.replace(dm[0], '').trim();
+            if (rem) terrain = terrain ? `${terrain} · ${rem}` : rem;
+          } else if (/^\d+(?:[.,]\d+)?\s*m\s*\/\s*ô$/i.test(seg) || /m\s*\/\s*ô/i.test(seg)) {
+            scale = scale ? `${scale} · ${seg}` : seg;
+          } else {
+            terrain = terrain ? `${terrain} · ${seg}` : seg;
+          }
+        }
+        mapInfo = { cols, rows, hasDim, scale, terrain };
+        continue;
+      }
+
+      const obsM = trimmed.match(/^Chướng ngại\s*[:：]\s*(.*)$/i);
+      if (obsM) {
+        curFaction = null;
+        for (const item of splitTacListItems(obsM[1])) {
+          const parsed = parseTacCoordOrRect(item);
+          const name = (parsed.matched ? item.replace(parsed.matched, '') : item).replace(/^[\s\-–:]+|[\s\-–:]+$/g, '').trim() || 'Vật cản';
+          obstacles.push({ name, cells: parsed.cells, label: parsed.label, raw: item });
+        }
+        continue;
+      }
+
+      const hazM = trimmed.match(/^(?:Địa hình|Vùng hiệu ứng)\s*[:：]\s*(.*)$/i);
+      if (hazM) {
+        curFaction = null;
+        for (const item of splitTacListItems(hazM[1])) {
+          const parsed = parseTacCoordOrRect(item);
+          const rest = (parsed.matched ? item.replace(parsed.matched, ' ') : item).replace(/\s+/g, ' ').trim();
+          const dashParts = rest.split(/\s*[-–—]\s*/);
+          const name = (dashParts[0] || 'Vùng').trim();
+          const effect = dashParts.slice(1).join(' - ').trim();
+          hazards.push({ name, effect, cells: parsed.cells, label: parsed.label, raw: item });
+        }
+        continue;
+      }
+
+      curFaction = null;
+      extraLines.push(trimmed);
+    }
+
+    const parts = [];
+
+    if (envText) {
+      parts.push(`<div class="lhnv-tac-env"><span class="lhnv-tac-env-tag">Môi trường</span><span>${formatInlineHtml(envText)}</span></div>`);
+    }
+
+    if (units.length) {
+      const unitCardsHtml = units.map((u) => {
+        const facCls = u.faction === 'ally' ? 'is-ally' : (u.faction === 'enemy' ? 'is-enemy' : 'is-neutral');
+        const coordHtml = (u.x !== null && u.y !== null) ? `<span class="lhnv-tac-u-coord">(${u.x},${u.y})</span>` : '';
+        const lvHtml = u.lv ? `<span class="lhnv-tac-u-sub">${esc(u.lv)}</span>` : '';
+        let barsHtml = '';
+        if (u.hp) {
+          const hpCls = u.hp.pct < 25 ? 'is-hp-low' : (u.hp.pct < 50 ? 'is-hp-mid' : 'is-hp-ok');
+          barsHtml += `<div class="lhnv-tac-u-bar"><span class="lhnv-tac-u-blbl">HP</span><div class="lhnv-tac-u-track"><div class="lhnv-tac-u-fill ${hpCls}" style="width:${u.hp.pct.toFixed(1)}%;"></div></div><span class="lhnv-tac-u-bval">${esc(u.hp.text)}</span></div>`;
+        }
+        if (u.ep) {
+          barsHtml += `<div class="lhnv-tac-u-bar"><span class="lhnv-tac-u-blbl">EP</span><div class="lhnv-tac-u-track"><div class="lhnv-tac-u-fill is-ep" style="width:${u.ep.pct.toFixed(1)}%;"></div></div><span class="lhnv-tac-u-bval">${esc(u.ep.text)}</span></div>`;
+        }
+        const footHtml = u.status ? `<div class="lhnv-tac-u-foot">${formatInlineHtml(u.status)}</div>` : '';
+        return `<div class="lhnv-tac-unit ${facCls}">
+          <div class="lhnv-tac-u-head"><div class="lhnv-tac-u-name">${esc(u.name)}${lvHtml}</div>${coordHtml}</div>
+          ${barsHtml}${footHtml}
+        </div>`;
+      }).join('');
+      const allyN = units.filter((u) => u.faction === 'ally').length;
+      const enemyN = units.filter((u) => u.faction === 'enemy').length;
+      const neuN = units.filter((u) => u.faction === 'neutral').length;
+      const cntMeta = [allyN ? `${allyN} ta` : '', enemyN ? `${enemyN} địch` : '', neuN ? `${neuN} trung lập` : ''].filter(Boolean).join(' · ');
+      parts.push(`<div class="lhnv-tac-sec">
+        <div class="lhnv-tac-sec-title"><span>⚔️ Đơn vị tham chiến</span><span class="lhnv-tac-sec-meta">${esc(cntMeta || `${units.length} đơn vị`)}</span></div>
+        <div class="lhnv-tac-units">${unitCardsHtml}</div>
+      </div>`);
+    }
+
+    if (orderSteps.length) {
+      const stepsHtml = orderSteps.map((st, idx) => {
+        const activeCls = idx === 0 ? 'is-active' : '';
+        const arrow = idx < orderSteps.length - 1 ? '<span class="lhnv-tac-arrow">→</span>' : '';
+        return `<span class="lhnv-tac-step ${activeCls}"><span class="lhnv-tac-step-num">#${idx + 1}</span><span>${formatInlineHtml(st)}</span></span>${arrow}`;
+      }).join('');
+      parts.push(`<div class="lhnv-tac-sec">
+        <div class="lhnv-tac-sec-title"><span>⏱ Thứ tự hành động</span><span class="lhnv-tac-sec-meta">Theo Mẫn tiệp / ưu tiên</span></div>
+        <div class="lhnv-tac-order">${stepsHtml}</div>
+      </div>`);
+    }
+
+    const hasPositionedUnit = units.some((u) => u.x !== null && u.y !== null);
+    if (mapInfo || obstacles.length || hazards.length || hasPositionedUnit) {
+      let cols = mapInfo ? mapInfo.cols : 6;
+      let rows = mapInfo ? mapInfo.rows : 6;
+      // Ensure out-of-bounds units/features remain visible within clamp range
+      const bump = (cx, cy) => {
+        if (cx > cols && cx <= 12) cols = cx;
+        if (cy > rows && cy <= 12) rows = cy;
+      };
+      units.forEach((u) => { if (u.x !== null && u.y !== null) bump(u.x, u.y); });
+      obstacles.forEach((o) => o.cells.forEach((c) => bump(c.x, c.y)));
+      hazards.forEach((h) => h.cells.forEach((c) => bump(c.x, c.y)));
+      cols = clampTacDim(cols, 6);
+      rows = clampTacDim(rows, 6);
+
+      const obsMap = new Map();
+      for (const o of obstacles) {
+        for (const c of o.cells) {
+          const k = `${c.x},${c.y}`;
+          if (!obsMap.has(k)) obsMap.set(k, []);
+          obsMap.get(k).push(o);
+        }
+      }
+      const hazMap = new Map();
+      for (const h of hazards) {
+        for (const c of h.cells) {
+          const k = `${c.x},${c.y}`;
+          if (!hazMap.has(k)) hazMap.set(k, []);
+          hazMap.get(k).push(h);
+        }
+      }
+      const unitMap = new Map();
+      for (const u of units) {
+        if (u.x === null || u.y === null) continue;
+        const k = `${u.x},${u.y}`;
+        if (!unitMap.has(k)) unitMap.set(k, []);
+        unitMap.get(k).push(u);
+      }
+
+      const cellHtmls = [];
+      for (let r = 1; r <= rows; r++) {
+        for (let c = 1; c <= cols; c++) {
+          const k = `${c},${r}`;
+          const oList = obsMap.get(k) || [];
+          const hList = hazMap.get(k) || [];
+          const uList = unitMap.get(k) || [];
+          const cls = ['lhnv-tac-cell'];
+          if (oList.length) cls.push('is-obstacle');
+          if (hList.length) cls.push('is-hazard');
+          const tipParts = [`Ô (${c},${r})`];
+          if (oList.length) tipParts.push(`Chướng ngại: ${oList.map((o) => o.name).join(', ')}`);
+          if (hList.length) tipParts.push(`Địa hình: ${hList.map((h) => h.effect ? `${h.name} (${h.effect})` : h.name).join(', ')}`);
+          if (uList.length) tipParts.push(`Đơn vị: ${uList.map((u) => `${u.name}${u.hp ? ` [HP ${u.hp.text}]` : ''}`).join(', ')}`);
+
+          let inner = `<span class="lhnv-tac-coord">${c},${r}</span>`;
+          if (uList.length) {
+            inner += uList.map((u) => {
+              const fc = u.faction === 'ally' ? 'is-ally' : (u.faction === 'enemy' ? 'is-enemy' : 'is-neutral');
+              const uTip = `${u.name}${u.lv ? ` (${u.lv})` : ''}${u.hp ? ` · HP ${u.hp.text}` : ''}${u.ep ? ` · EP ${u.ep.text}` : ''}${u.status ? ` · ${u.status}` : ''}`;
+              return `<span class="lhnv-tac-tok ${fc}" title="${esc(uTip)}">${esc(makeTacMonogram(u.name))}</span>`;
+            }).join('');
+          } else if (oList.length) {
+            inner += `<span class="lhnv-tac-obs-tag" title="${esc(oList[0].name)}">🧱 ${esc(oList[0].name)}</span>`;
+          } else if (hList.length) {
+            inner += `<span class="lhnv-tac-obs-tag" style="color:#d8b4fe;" title="${esc(hList[0].effect ? `${hList[0].name}: ${hList[0].effect}` : hList[0].name)}">✦ ${esc(hList[0].name)}</span>`;
+          }
+          cellHtmls.push(`<div class="${cls.join(' ')}" title="${esc(tipParts.join(' · '))}">${inner}</div>`);
+        }
+      }
+
+      const mapMetaText = [`${cols}×${rows}`, mapInfo && mapInfo.scale ? mapInfo.scale : '', mapInfo && mapInfo.terrain ? mapInfo.terrain : ''].filter(Boolean).join(' · ');
+      const notesHtml = [];
+      if (obstacles.length) {
+        notesHtml.push(`<div>🧱 <strong style="color:#cbd5e1;">Chướng ngại:</strong> ${obstacles.map((o) => esc(`${o.name}${o.label ? ' ' + o.label : ''}`)).join(' · ')}</div>`);
+      }
+      if (hazards.length) {
+        notesHtml.push(`<div>✦ <strong style="color:#d8b4fe;">Địa hình:</strong> ${hazards.map((h) => esc(`${h.name}${h.label ? ' ' + h.label : ''}${h.effect ? ' — ' + h.effect : ''}`)).join(' · ')}</div>`);
+      }
+
+      parts.push(`<div class="lhnv-tac-sec">
+        <div class="lhnv-tac-sec-title"><span>🗺️ Bản đồ chiến thuật</span><span class="lhnv-tac-sec-meta">${esc(mapMetaText)}</span></div>
+        <div class="lhnv-tac-map-wrap"><div class="lhnv-tac-grid" style="--tac-cols:${cols};--tac-rows:${rows};">${cellHtmls.join('')}</div></div>
+        <div class="lhnv-tac-legend">
+          <span class="lhnv-tac-lg-item"><span class="lhnv-tac-dot is-ally"></span>Phe ta</span>
+          <span class="lhnv-tac-lg-item"><span class="lhnv-tac-dot is-enemy"></span>Phe địch</span>
+          <span class="lhnv-tac-lg-item"><span class="lhnv-tac-dot is-neutral"></span>Trung lập</span>
+          <span class="lhnv-tac-lg-item"><span class="lhnv-tac-dot is-obs"></span>Chướng ngại</span>
+          <span class="lhnv-tac-lg-item"><span class="lhnv-tac-dot is-haz"></span>Vùng hiệu ứng</span>
+        </div>
+        ${notesHtml.length ? `<div class="lhnv-tac-notes">${notesHtml.join('')}</div>` : ''}
+      </div>`);
+    }
+
+    for (const ex of extraLines) {
+      const kv = splitKv(ex);
+      if (kv) {
+        parts.push(`<div class="lhnv-kv"><span class="lhnv-k">${esc(kv.key)}</span><span class="lhnv-v">${fmtKvValHtml(kv.key, kv.val, richMap)}</span></div>`);
+      } else {
+        parts.push(`<div style="padding:2px 4px;color:#dbe4f0;">${fmtLineHtml(ex, richMap)}</div>`);
+      }
+    }
+
+    card.innerHTML = `<div class="lhnv-card-head">
+      <div class="lhnv-card-title"><span>${meta.icon}</span><span>${esc(meta.rawHeader)}</span></div>
+    </div><div class="lhnv-card-body">${parts.join('')}</div>`;
+    return card;
+  }
+
   function buildCardElement(rawHeader, lines, richMap) {
     const meta = detectMeta(rawHeader);
     if (!meta) return null;
@@ -1383,6 +1930,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
     if (meta.kind === 'time') el = renderTimeBar(rawHeader, lines);
     else if (meta.kind === 'action') el = renderActionCard(meta, lines, richMap);
     else if (meta.kind === 'roll') el = renderRollCard(meta, lines, richMap);
+    else if (meta.kind === 'tactical') el = renderTacticalCard(meta, lines, richMap);
     else if (meta.kind === 'bich' || meta.kind === 'skill_realm') el = renderBichCard(meta, lines, richMap);
     else el = renderGenericCard(meta, lines, richMap);
     if (el && el.setAttribute) el.setAttribute('data-kind', meta.kind);
