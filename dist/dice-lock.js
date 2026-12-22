@@ -1,8 +1,8 @@
-// LHNV-REMOTE dice-lock.js 7.11.33
+// LHNV-REMOTE dice-lock.js 7.11.34
 // ═══════════════════════════════════════════════════════════════
 // Khóa Xúc Xắc d100 v4 — Luân Hồi Lạc Viên
 // - Gieo 12 viên/kho (P: Người chơi / N: Trung lập & Thế giới / E: Địch) bằng crypto.getRandomValues
-// - Khóa kho xúc xắc theo userMsgId (swipe / regenerate không đổi số)
+// - Gieo lại kho xúc xắc mới mỗi lượt sinh (kể cả swipe / regenerate; chỉ giữ nguyên khi continue)
 // - Tự đọc stat_data để khóa sẵn Mod thuộc tính (×2, −20→+30) & Tỷ lệ Bạo kích
 //   + cảnh báo Bất Lợi khi trọng thương (< 20% HP)
 // - Trọng tài 5 tầng sau khi AI trả lời:
@@ -1811,7 +1811,12 @@ eventOn(tavern_events.GENERATION_STARTED, (type, _opts, dryRun) => {
   lastGenIsQuiet = (type === 'quiet' || type === 'quiet_prompt' || !!(_opts && _opts.quiet_prompt));
   lastGenAt = Date.now();
   if (lastGenIsQuiet) return;
-  try { prepareDice(); } catch (e) { console.error('[Khóa Xúc Xắc] lỗi:', e); }
+  if (type === 'impersonate') return;
+  const shouldReroll = (type !== 'continue');
+  if (shouldReroll) {
+    promptSnap = { pool: '', diceLine: '', inPrompt: false, checked: false };
+  }
+  try { prepareDice({ forceRerollPool: shouldReroll }); } catch (e) { console.error('[Khóa Xúc Xắc] lỗi:', e); }
 });
 
 eventOn(tavern_events.CHAT_CHANGED, () => {
@@ -1908,7 +1913,7 @@ const DICE_CTL_HUB_ID = 'dice_event_ctl';
 
         <div class="ldc-card">
           <div class="ldc-sec-ttl">1. Số lượng Xúc Xắc mỗi kho (P / N / E)</div>
-          <div class="ldc-sub">Hiện tại: <b>${cfg.dicePerSide}d100</b> mỗi kho (mặc định 12, khung an toàn 6–30). Áp dụng từ lượt mới; khi mở nhiều rương kho P vẫn tự mở rộng đủ dùng. Lệnh nhanh: <code>/dice-count 18</code></div>
+          <div class="ldc-sub">Hiện tại: <b>${cfg.dicePerSide}d100</b> mỗi kho (mặc định 12, khung an toàn 6–30). Áp dụng từ lượt mới / reroll; khi mở nhiều rương kho P vẫn tự mở rộng đủ dùng. Lệnh nhanh: <code>/dice-count 18</code></div>
           <div class="ldc-row">
             ${presets.map(n => `<button type="button" class="ldc-btn" data-act="set-dice" data-val="${n}" data-on="${cfg.dicePerSide === n ? '1' : '0'}">${n} viên</button>`).join('')}
           </div>
@@ -1965,13 +1970,13 @@ const DICE_CTL_HUB_ID = 'dice_event_ctl';
       } else if (act === 'set-dice') {
         const val = Number(btn.getAttribute('data-val'));
         const next = saveDiceConfig({ dicePerSide: val });
-        if (typeof toastr !== 'undefined') toastr.success(`Đã đặt ${next.dicePerSide}d100 mỗi kho (áp dụng từ lượt mới)`, '🎲 Xúc Xắc');
+        if (typeof toastr !== 'undefined') toastr.success(`Đã đặt ${next.dicePerSide}d100 mỗi kho (áp dụng từ lượt mới / reroll)`, '🎲 Xúc Xắc');
         renderModal();
         refreshHubBadge();
       } else if (act === 'apply-input') {
         const inp = overlayEl.querySelector('[data-role="dice-input"]');
         const next = saveDiceConfig({ dicePerSide: inp ? inp.value : DEFAULT_DICE_PER_SIDE });
-        if (typeof toastr !== 'undefined') toastr.success(`Đã đặt ${next.dicePerSide}d100 mỗi kho (áp dụng từ lượt mới)`, '🎲 Xúc Xắc');
+        if (typeof toastr !== 'undefined') toastr.success(`Đã đặt ${next.dicePerSide}d100 mỗi kho (áp dụng từ lượt mới / reroll)`, '🎲 Xúc Xắc');
         renderModal();
         refreshHubBadge();
       } else if (act === 'set-evmode') {
@@ -2065,8 +2070,8 @@ const DICE_CTL_HUB_ID = 'dice_event_ctl';
           const next = saveDiceConfig({ dicePerSide: Number(rawVal) });
           renderModal();
           refreshHubBadge();
-          if (typeof toastr !== 'undefined') toastr.success(`Đã đặt ${next.dicePerSide}d100 mỗi kho (áp dụng từ lượt mới)`, '🎲 Xúc Xắc');
-          return `Đã đặt ${next.dicePerSide}d100 mỗi kho (áp dụng từ lượt mới).`;
+          if (typeof toastr !== 'undefined') toastr.success(`Đã đặt ${next.dicePerSide}d100 mỗi kho (áp dụng từ lượt mới / reroll)`, '🎲 Xúc Xắc');
+          return `Đã đặt ${next.dicePerSide}d100 mỗi kho (áp dụng từ lượt mới / reroll).`;
         },
         helpString: 'Xem hoặc đổi số lượng xúc xắc d100 mỗi kho (6–30). VD: /dice-count 18',
       });
