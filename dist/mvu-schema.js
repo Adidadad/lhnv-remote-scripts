@@ -1,4 +1,4 @@
-// LHNV-REMOTE mvu-schema.js 7.11.35
+// LHNV-REMOTE mvu-schema.js 7.11.36
 // mvu-schema.js — Luân Hồi Lạc Viên · MVU Schema chuẩn hóa (v2.1 — Hardened Zod v4)
 
 let registerMvuSchema;
@@ -1801,6 +1801,7 @@ export const Schema = safeObj(z.object({
     'Mốc thời gian': shortStr(120, 'Tự do khám phá'),
     'Độ khó': numRange(0, 0, 200),
     'Chiến lực đỉnh cao': shortStr(240),
+    'Thang chiến lực': shortStr(360),
     'Khu vực giới hạn': shortStr(240),
     'Nguồn gốc thế giới': decRange(0, 0, 300),
   }).prefault({})),
