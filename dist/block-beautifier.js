@@ -1,5 +1,5 @@
-// LHNV-REMOTE block-beautifier.js 7.11.36
-// Làm Đẹp Khối Lạc Viên v1.9.1 (+ Hỗ trợ tỷ lệ bản đồ đa giai m/km/dặm/khu/tầng/hải lý per ô; Chiến Trường Chiến Thuật: Thẻ đơn vị + Thứ tự hành động + Bản đồ lưới chiến thuật; Tương thích § + vá zero-width/markdown header, đệ quy <zw>/<content>/<story>/<blockquote>, tách khối chung <p>, ghép inline cùng dòng, nhận cột | stage_in, chống kẹt streamingProcessor, hiển thị khối hoàn chỉnh ngay khi đang streaming chống chớp & throttle 45ms/rAF, bỏ qua node phụ cuối #chat như .acu-wrapper, cache clone thẻ & hỗ trợ Tauri Tavern)
+// LHNV-REMOTE block-beautifier.js 7.11.37
+// Làm Đẹp Khối Lạc Viên v1.9.2 (vá parser tọa độ & đa đơn vị trên cùng dòng/lệch biên/0-based/thiếu tọa độ; + Hỗ trợ tỷ lệ bản đồ đa giai m/km/dặm/khu/tầng/hải lý per ô; Chiến Trường Chiến Thuật: Thẻ đơn vị + Thứ tự hành động + Bản đồ lưới chiến thuật; Tương thích § + vá zero-width/markdown header, đệ quy <zw>/<content>/<story>/<blockquote>, tách khối chung <p>, ghép inline cùng dòng, nhận cột | stage_in, chống kẹt streamingProcessor, hiển thị khối hoàn chỉnh ngay khi đang streaming chống chớp & throttle 45ms/rAF, bỏ qua node phụ cuối #chat như .acu-wrapper, cache clone thẻ & hỗ trợ Tauri Tavern)
 // Tự động biến các khối 【...】 (chữ thuần từ CoT mới hoặc thẻ <div style="border-left:..."> cũ)
 // thành thẻ giao diện trực quan trực tiếp trên DOM của .mes_text.
 // Không dùng iframe, không sửa dữ liệu tin nhắn gốc nên Khóa Xúc Xắc d100 và MVU đọc bình thường.
@@ -1546,10 +1546,37 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
     return clean.slice(0, 3).toUpperCase();
   }
 
+  function parseSingleTacCoord(raw) {
+    const s = String(raw || '');
+    if (!s) return null;
+    const patterns = [
+      // Tọa độ: 3,4 | Vị trí (3,4) | Ô [3,4]
+      /(?:Tọa\s*độ|Vị\s*trí|Ô)\s*[:：]?\s*[\(\[]?\s*(\d{1,2})\s*[,;]\s*(\d{1,2})\s*[\)\]]?/i,
+      // (x=3, y=4) | (X:3, Y:4) | (X3, Y4) | [X3,Y4]
+      /[\(\[]\s*[xX]\s*[:=]?\s*(\d{1,2})\s*[,;\s]+\s*[yY]\s*[:=]?\s*(\d{1,2})\s*[\)\]]/,
+      // (3,4) | (3;4) | [3,4] | [3;4]
+      /[\(\[]\s*(\d{1,2})\s*[,;]\s*(\d{1,2})\s*[\)\]]/,
+    ];
+    for (const re of patterns) {
+      const m = s.match(re);
+      if (m) {
+        return { x: parseInt(m[1], 10), y: parseInt(m[2], 10), matched: m[0] };
+      }
+    }
+    // Grid letter-number inside parens/brackets: (C4) | [B-2] | (A,5) -> A=1..L=12
+    const alphaM = s.match(/[\(\[]\s*([A-La-l])\s*[-,]?\s*(\d{1,2})\s*[\)\]]/);
+    if (alphaM) {
+      const x = alphaM[1].toUpperCase().charCodeAt(0) - 64;
+      const y = parseInt(alphaM[2], 10);
+      return { x, y, matched: alphaM[0] };
+    }
+    return null;
+  }
+
   function parseTacCoordOrRect(raw) {
     const cells = [];
     const s = String(raw || '');
-    const rectM = s.match(/\(\s*(\d+)\s*,\s*(\d+)\s*[-–—~]\s*(\d+)\s*,\s*(\d+)\s*\)/);
+    const rectM = s.match(/[\(\[]\s*(\d{1,2})\s*[,;]\s*(\d{1,2})\s*[-–—~]\s*(\d{1,2})\s*[,;]\s*(\d{1,2})\s*[\)\]]/);
     if (rectM) {
       let x1 = parseInt(rectM[1], 10), y1 = parseInt(rectM[2], 10);
       let x2 = parseInt(rectM[3], 10), y2 = parseInt(rectM[4], 10);
@@ -1562,11 +1589,10 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
       }
       return { cells, matched: rectM[0], label: `(${x1},${y1}-${x2},${y2})` };
     }
-    const ptM = s.match(/\(\s*(\d+)\s*,\s*(\d+)\s*\)/);
-    if (ptM) {
-      const x = parseInt(ptM[1], 10), y = parseInt(ptM[2], 10);
-      cells.push({ x, y });
-      return { cells, matched: ptM[0], label: `(${x},${y})` };
+    const pt = parseSingleTacCoord(s);
+    if (pt) {
+      cells.push({ x: pt.x, y: pt.y });
+      return { cells, matched: pt.matched, label: `(${pt.x},${pt.y})` };
     }
     return { cells, matched: '', label: '' };
   }
@@ -1577,36 +1603,102 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
     if (s.includes(';') || s.includes('；')) {
       return s.split(/\s*[;；]\s*/).map((x) => x.trim()).filter(Boolean);
     }
-    const coordPairs = s.match(/\([^)]*\d\s*,\s*\d[^)]*\)/g);
+    const coordPairs = s.match(/[\(\[][^\)\]]*\d\s*[,;]\s*\d[^\)\]]*[\)\]]/g);
     if (coordPairs && coordPairs.length >= 2) {
-      return s.split(/,(?![^(]*\))/).map((x) => x.trim()).filter(Boolean);
+      return s.split(/,(?![^\(\[]*[\)\]])/).map((x) => x.trim()).filter(Boolean);
     }
     return [s];
   }
 
+  function splitTacUnitEntries(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return [];
+    // Split on semicolon outside parens/brackets
+    const semiParts = [];
+    let depth = 0, buf = '';
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (ch === '(' || ch === '[') depth++;
+      else if (ch === ')' || ch === ']') depth = Math.max(0, depth - 1);
+      if ((ch === ';' || ch === '；') && depth === 0) {
+        if (buf.trim()) semiParts.push(buf.trim());
+        buf = '';
+      } else {
+        buf += ch;
+      }
+    }
+    if (buf.trim()) semiParts.push(buf.trim());
+    if (semiParts.length >= 2) return semiParts;
+
+    // Fallback: split on " / " or "," outside parens/brackets if 2+ coordinate tokens exist
+    const coordRe = /[\(\[]\s*(?:[xX]\s*[:=]?\s*\d{1,2}\s*[,;\s]+\s*[yY]\s*[:=]?\s*\d{1,2}|\d{1,2}\s*[,;]\s*\d{1,2}|[A-La-l]\s*[-,]?\s*\d{1,2})\s*[\)\]]/g;
+    const matches = s.match(coordRe);
+    if (matches && matches.length >= 2) {
+      const commaParts = [];
+      depth = 0; buf = '';
+      for (let i = 0; i < s.length; i++) {
+        const ch = s[i];
+        if (ch === '(' || ch === '[') depth++;
+        else if (ch === ')' || ch === ']') depth = Math.max(0, depth - 1);
+        const isSlashSep = depth === 0 && ch === '/' && s[i - 1] === ' ' && s[i + 1] === ' ';
+        const isCommaSep = depth === 0 && ch === ',';
+        if (isSlashSep || isCommaSep) {
+          if (buf.trim()) commaParts.push(buf.trim());
+          buf = '';
+        } else {
+          buf += ch;
+        }
+      }
+      if (buf.trim()) commaParts.push(buf.trim());
+      if (commaParts.length >= 2 && commaParts.every((p) => parseSingleTacCoord(p))) {
+        return commaParts;
+      }
+    }
+    return [s];
+  }
+
+  function stripTacKeyMd(line) {
+    let s = String(line || '').trim();
+    // Strip leading bullets/numbering only before checking bold keys
+    s = s.replace(/^(?:[•\-*–+]\s+)/, '');
+    // Unwrap "**Phe địch:** rest" or "**Phe địch**: rest"
+    s = s.replace(/^\*{1,2}\s*([^:*：]+?)\s*([:：])\s*\*{1,2}\s*/, '$1$2 ');
+    s = s.replace(/^\*{1,2}\s*([^:*：]+?)\s*\*{1,2}\s*([:：])\s*/, '$1$2 ');
+    return s;
+  }
+
   function parseTacUnitLine(raw, faction) {
-    const text = String(raw || '').trim();
+    const text = String(raw || '').trim()
+      .replace(/^(?:\d+[.)]|[•\-*–+])\s+/, '')
+      .trim();
     if (!text) return null;
-    const segs = text.split(/\s*[｜|]\s*/).map((s) => s.trim()).filter(Boolean);
-    let head = segs[0] || text;
+    const cleanText = text.replace(/\*\*/g, '');
+    let segs = cleanText.split(/\s*[｜|]\s*/).map((s) => s.trim()).filter(Boolean);
+    if (segs.length === 1 && /\s[-–—]\s/.test(segs[0])) {
+      const dashSegs = segs[0].split(/\s+[-–—]\s+/).map((s) => s.trim()).filter(Boolean);
+      if (dashSegs.length >= 2 && dashSegs.some((d) => /^(?:HP|EP|Lv\.?|Cấp|Tọa\s*độ|Vị\s*trí)/i.test(d))) {
+        segs = dashSegs;
+      }
+    }
+    let head = segs[0] || cleanText;
     let x = null, y = null;
-    const cm = head.match(/\(\s*(\d+)\s*,\s*(\d+)\s*\)/);
+    const cm = parseSingleTacCoord(head);
     if (cm) {
-      x = parseInt(cm[1], 10);
-      y = parseInt(cm[2], 10);
-      head = head.replace(cm[0], '').trim();
+      x = cm.x;
+      y = cm.y;
+      head = head.replace(cm.matched, '').replace(/[\s·,:;\-–]+$/, '').trim();
     }
     let lv = '';
     let hp = null, ep = null;
     const extras = [];
     for (let i = 1; i < segs.length; i++) {
       const seg = segs[i];
-      if (!cm) {
-        const cm2 = seg.match(/\(\s*(\d+)\s*,\s*(\d+)\s*\)/);
-        if (cm2 && x === null) {
-          x = parseInt(cm2[1], 10);
-          y = parseInt(cm2[2], 10);
-          const rem = seg.replace(cm2[0], '').trim();
+      if (x === null) {
+        const cm2 = parseSingleTacCoord(seg);
+        if (cm2) {
+          x = cm2.x;
+          y = cm2.y;
+          const rem = seg.replace(cm2.matched, '').replace(/^[\s·,:;\-–]+|[\s·,:;\-–]+$/g, '').trim();
           if (!rem) continue;
         }
       }
@@ -1642,7 +1734,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
     }
     return {
       faction,
-      name: head.replace(/^[•\-–]\s*/, '').trim() || 'Đơn vị',
+      name: head.replace(/^[•\-*–+]\s*/, '').replace(/\*\*/g, '').trim() || 'Đơn vị',
       lv,
       x,
       y,
@@ -1670,45 +1762,56 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
     for (const line of lines) {
       const trimmed = String(line || '').trim();
       if (!trimmed) continue;
+      const keyLine = stripTacKeyMd(trimmed);
 
-      const envM = trimmed.match(/^Môi trường\s*[:：]\s*(.*)$/i);
+      const envM = keyLine.match(/^Môi trường\s*[:：]\s*(.*)$/i);
       if (envM) { curFaction = null; envText = envText ? `${envText} · ${envM[1].trim()}` : envM[1].trim(); continue; }
 
-      const allyM = trimmed.match(/^(?:Phe ta|Đồng minh)\s*[:：]\s*(.*)$/i);
+      const allyM = keyLine.match(/^(?:Phe ta|Đồng minh)\s*[:：]\s*(.*)$/i);
       if (allyM) {
         curFaction = 'ally';
-        if (allyM[1].trim()) {
-          const u = parseTacUnitLine(allyM[1], 'ally');
+        for (const piece of splitTacUnitEntries(allyM[1])) {
+          const u = parseTacUnitLine(piece, 'ally');
           if (u) units.push(u);
         }
         continue;
       }
-      const enemyM = trimmed.match(/^(?:Phe địch|Kẻ địch)\s*[:：]\s*(.*)$/i);
+      const enemyM = keyLine.match(/^(?:Phe địch|Kẻ địch)\s*[:：]\s*(.*)$/i);
       if (enemyM) {
         curFaction = 'enemy';
-        if (enemyM[1].trim()) {
-          const u = parseTacUnitLine(enemyM[1], 'enemy');
+        for (const piece of splitTacUnitEntries(enemyM[1])) {
+          const u = parseTacUnitLine(piece, 'enemy');
           if (u) units.push(u);
         }
         continue;
       }
-      const neuM = trimmed.match(/^Trung lập\s*[:：]\s*(.*)$/i);
+      const neuM = keyLine.match(/^Trung lập\s*[:：]\s*(.*)$/i);
       if (neuM) {
         curFaction = 'neutral';
-        if (neuM[1].trim()) {
-          const u = parseTacUnitLine(neuM[1], 'neutral');
+        for (const piece of splitTacUnitEntries(neuM[1])) {
+          const u = parseTacUnitLine(piece, 'neutral');
           if (u) units.push(u);
         }
         continue;
       }
 
-      if (curFaction && /^[•\-–]\s+/.test(trimmed)) {
-        const u = parseTacUnitLine(trimmed.replace(/^[•\-–]\s+/, ''), curFaction);
-        if (u) units.push(u);
+      if (
+        curFaction &&
+        !/^(?:Thứ tự hành động|Bản đồ|Chướng ngại|Địa hình|Vùng hiệu ứng|Ghi chú|Lưu ý|Môi trường)\s*[:：]/i.test(keyLine) &&
+        (
+          /^(?:[•\-*–+]|\d+[.)])\s+/.test(trimmed) ||
+          !!parseSingleTacCoord(trimmed) ||
+          /[｜|].*\b(?:HP|EP|Lv\.?|Cấp)\b/i.test(trimmed)
+        )
+      ) {
+        for (const piece of splitTacUnitEntries(trimmed)) {
+          const u = parseTacUnitLine(piece, curFaction);
+          if (u) units.push(u);
+        }
         continue;
       }
 
-      const ordM = trimmed.match(/^Thứ tự hành động\s*[:：]\s*(.*)$/i);
+      const ordM = keyLine.match(/^Thứ tự hành động\s*[:：]\s*(.*)$/i);
       if (ordM) {
         curFaction = null;
         const rawSteps = ordM[1].split(/\s*(?:->|→)\s*/).map((s) => s.trim()).filter(Boolean);
@@ -1716,7 +1819,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
         continue;
       }
 
-      const mapM = trimmed.match(/^Bản đồ\s*[:：]\s*(.*)$/i);
+      const mapM = keyLine.match(/^Bản đồ\s*[:：]\s*(.*)$/i);
       if (mapM) {
         curFaction = null;
         const segs = mapM[1].split(/\s*[｜|]\s*/).map((s) => s.trim()).filter(Boolean);
@@ -1739,7 +1842,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
         continue;
       }
 
-      const obsM = trimmed.match(/^Chướng ngại\s*[:：]\s*(.*)$/i);
+      const obsM = keyLine.match(/^Chướng ngại\s*[:：]\s*(.*)$/i);
       if (obsM) {
         curFaction = null;
         for (const item of splitTacListItems(obsM[1])) {
@@ -1750,7 +1853,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
         continue;
       }
 
-      const hazM = trimmed.match(/^(?:Địa hình|Vùng hiệu ứng)\s*[:：]\s*(.*)$/i);
+      const hazM = keyLine.match(/^(?:Địa hình|Vùng hiệu ứng)\s*[:：]\s*(.*)$/i);
       if (hazM) {
         curFaction = null;
         for (const item of splitTacListItems(hazM[1])) {
@@ -1817,23 +1920,35 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
 
     const hasPositionedUnit = units.some((u) => u.x !== null && u.y !== null);
     if (mapInfo || obstacles.length || hazards.length || hasPositionedUnit) {
+      // Shift 0-based coordinates (+1) across the entire tactical map when detected
+      let hasZeroX = false, hasZeroY = false;
+      units.forEach((u) => {
+        if (u.x === 0) hasZeroX = true;
+        if (u.y === 0) hasZeroY = true;
+      });
+      obstacles.forEach((o) => o.cells.forEach((c) => { if (c.x === 0) hasZeroX = true; if (c.y === 0) hasZeroY = true; }));
+      hazards.forEach((h) => h.cells.forEach((c) => { if (c.x === 0) hasZeroX = true; if (c.y === 0) hasZeroY = true; }));
+      const dx = hasZeroX ? 1 : 0;
+      const dy = hasZeroY ? 1 : 0;
+
       let cols = mapInfo ? mapInfo.cols : 6;
       let rows = mapInfo ? mapInfo.rows : 6;
-      // Ensure out-of-bounds units/features remain visible within clamp range
       const bump = (cx, cy) => {
         if (cx > cols && cx <= 12) cols = cx;
         if (cy > rows && cy <= 12) rows = cy;
       };
-      units.forEach((u) => { if (u.x !== null && u.y !== null) bump(u.x, u.y); });
-      obstacles.forEach((o) => o.cells.forEach((c) => bump(c.x, c.y)));
-      hazards.forEach((h) => h.cells.forEach((c) => bump(c.x, c.y)));
+      units.forEach((u) => { if (u.x !== null && u.y !== null) bump(u.x + dx, u.y + dy); });
+      obstacles.forEach((o) => o.cells.forEach((c) => bump(c.x + dx, c.y + dy)));
+      hazards.forEach((h) => h.cells.forEach((c) => bump(c.x + dx, c.y + dy)));
       cols = clampTacDim(cols, 6);
       rows = clampTacDim(rows, 6);
+      const clampCell = (v, maxV) => Math.max(1, Math.min(maxV, v));
 
       const obsMap = new Map();
       for (const o of obstacles) {
         for (const c of o.cells) {
-          const k = `${c.x},${c.y}`;
+          const rx = clampCell(c.x + dx, cols), ry = clampCell(c.y + dy, rows);
+          const k = `${rx},${ry}`;
           if (!obsMap.has(k)) obsMap.set(k, []);
           obsMap.get(k).push(o);
         }
@@ -1841,17 +1956,25 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
       const hazMap = new Map();
       for (const h of hazards) {
         for (const c of h.cells) {
-          const k = `${c.x},${c.y}`;
+          const rx = clampCell(c.x + dx, cols), ry = clampCell(c.y + dy, rows);
+          const k = `${rx},${ry}`;
           if (!hazMap.has(k)) hazMap.set(k, []);
           hazMap.get(k).push(h);
         }
       }
       const unitMap = new Map();
+      const unpositionedUnits = [];
       for (const u of units) {
-        if (u.x === null || u.y === null) continue;
-        const k = `${u.x},${u.y}`;
+        if (u.x === null || u.y === null) {
+          unpositionedUnits.push(u);
+          continue;
+        }
+        const sx = u.x + dx, sy = u.y + dy;
+        const rx = clampCell(sx, cols), ry = clampCell(sy, rows);
+        const clamped = (rx !== sx || ry !== sy);
+        const k = `${rx},${ry}`;
         if (!unitMap.has(k)) unitMap.set(k, []);
-        unitMap.get(k).push(u);
+        unitMap.get(k).push(clamped ? { ...u, _origCoord: `(${u.x},${u.y})` } : u);
       }
 
       const cellHtmls = [];
@@ -1873,7 +1996,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
           if (uList.length) {
             inner += uList.map((u) => {
               const fc = u.faction === 'ally' ? 'is-ally' : (u.faction === 'enemy' ? 'is-enemy' : 'is-neutral');
-              const uTip = `${u.name}${u.lv ? ` (${u.lv})` : ''}${u.hp ? ` · HP ${u.hp.text}` : ''}${u.ep ? ` · EP ${u.ep.text}` : ''}${u.status ? ` · ${u.status}` : ''}`;
+              const uTip = `${u.name}${u._origCoord ? ` [gốc ${u._origCoord}]` : ''}${u.lv ? ` (${u.lv})` : ''}${u.hp ? ` · HP ${u.hp.text}` : ''}${u.ep ? ` · EP ${u.ep.text}` : ''}${u.status ? ` · ${u.status}` : ''}`;
               return `<span class="lhnv-tac-tok ${fc}" title="${esc(uTip)}">${esc(makeTacMonogram(u.name))}</span>`;
             }).join('');
           } else if (oList.length) {
@@ -1892,6 +2015,9 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
       }
       if (hazards.length) {
         notesHtml.push(`<div>✦ <strong style="color:#d8b4fe;">Địa hình:</strong> ${hazards.map((h) => esc(`${h.name}${h.label ? ' ' + h.label : ''}${h.effect ? ' — ' + h.effect : ''}`)).join(' · ')}</div>`);
+      }
+      if (unpositionedUnits.length) {
+        notesHtml.push(`<div>📍 <strong style="color:#fde68a;">Chưa rõ tọa độ:</strong> ${unpositionedUnits.map((u) => esc(u.name)).join(', ')}</div>`);
       }
 
       parts.push(`<div class="lhnv-tac-sec">
