@@ -1,4 +1,4 @@
-// LHNV-REMOTE opening.js 7.11.37
+// LHNV-REMOTE opening.js 7.11.38
 // Mở Đầu Luân Hồi Lạc Viên v4.1 (Lục Đại Lạc Viên · 6 Ấn Ký Gốc + Remote Worldbook 3-Way Merge)
 // - Nhúng offline 6 ấn ký chính thức (Wheel of Fortune, Justiciar, Door, Sun, Everlasting, Mother) làm ảnh nền & huy hiệu nút chọn.
 // - Bảng màu toàn cục (Landing + Setup + Kho Bản Lưu + Radar) đồng bộ sắc độ thực tế từng ấn ký gốc.
@@ -75,7 +75,8 @@
   function planBookUpdate(cur, next, known, force, retired) {
     const byUid = (entries) => Object.values(entries || {}).sort((a, b) => Number(a.uid) - Number(b.uid));
     const K = known && typeof known === 'object' ? known : {};
-    const F = new Set(force || []);
+    const forceAll = force === true;
+    const F = Array.isArray(force) ? new Set(force) : (force instanceof Set ? force : new Set());
     const R = new Set(retired || []);
     const isOrig = (e) => {
       const key = String(e && (e.comment != null ? e.comment : e.name) || '');
@@ -115,7 +116,7 @@
         if (cloned.displayIndex != null) maxOfficialDisp = Math.max(maxOfficialDisp, Number(cloned.displayIndex) || 0);
         out[uid] = cloned;
         report['Thêm mới'] += 1;
-      } else if (isOrig(c) || F.has(k)) {
+      } else if (isOrig(c) || forceAll || F.has(k)) {
         const cloned = JSON.parse(JSON.stringify(n));
         cloned.uid = c.uid;
         cloned.displayIndex = n.displayIndex != null ? n.displayIndex : (c.displayIndex != null ? c.displayIndex : c.uid);
@@ -170,9 +171,9 @@
     let ownBusyLock = false;
 
     const api = (name) => {
-      try { if (typeof SELF_W[name] === 'function') return SELF_W[name]; } catch {}
+      try { if (typeof SELF_W[name] === 'function') return SELF_W[name].bind(SELF_W); } catch {}
       try { if (HOST_W.TavernHelper && typeof HOST_W.TavernHelper[name] === 'function') return HOST_W.TavernHelper[name].bind(HOST_W.TavernHelper); } catch {}
-      try { if (typeof HOST_W[name] === 'function') return HOST_W[name]; } catch {}
+      try { if (typeof HOST_W[name] === 'function') return HOST_W[name].bind(HOST_W); } catch {}
       return null;
     };
 
@@ -214,7 +215,7 @@
           for (const cdn of cdns) {
             const url = cdnUrl(cdn, ver, relPath);
             const ac = typeof AbortController === 'function' ? new AbortController() : null;
-            const timer = ac ? setTimeout(() => ac.abort(), timeoutMs || 4500) : 0;
+            const timer = ac ? setTimeout(() => ac.abort(), timeoutMs || 8000) : 0;
             fetch(url, ac ? { signal: ac.signal, cache: 'no-store' } : { cache: 'no-store' })
               .then(async (res) => {
                 if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -252,7 +253,7 @@
 
     async function loadManifest(ver, timeoutMs) {
       if (memoManifest && memoManifest.ver === ver) return memoManifest.data;
-      const data = await fetchJsonWithMirrors('dist/worldbook-manifest.json', ver, null, timeoutMs || 4500);
+      const data = await fetchJsonWithMirrors('dist/worldbook-manifest.json', ver, null, timeoutMs || 8000);
       if (!data || !Array.isArray(data.parts) || !data.parts.length) {
         throw new Error('worldbook-manifest.json không hợp lệ');
       }
@@ -328,7 +329,7 @@
       } catch {}
 
       try {
-        const m = await loadManifest(ver, 3500);
+        const m = await loadManifest(ver, 8000);
         let coreMismatch = false;
         if (!savedHash && m.coreHash && Array.isArray(m.coreNames) && m.coreNames.length && Array.isArray(bookList)) {
           const byName = new Map();
@@ -339,7 +340,7 @@
           const localCore = wbH53(m.coreNames.map((nm) => nm + '=' + wbH53(byName.get(nm) || '')).join('|')).slice(0, 12);
           if (localCore !== m.coreHash) coreMismatch = true;
         }
-        if ((savedHash && m.bookHash && savedHash !== m.bookHash) || coreMismatch || (m.count && entryCount < m.count)) {
+        if ((savedHash && m.bookHash && savedHash !== m.bookHash) || coreMismatch || (m.count && entryCount !== m.count)) {
           return {
             'Trạng thái': 'Có bản mới',
             'Có thể mở đầu': true,
@@ -477,7 +478,7 @@
     };
     try { SELF_W.addEventListener('pagehide', releaseIfUnloaded); } catch {}
 
-    return { cfg: WB_SYNC_CFG, h53: wbH53, planBookUpdate, status, apply, releaseIfUnloaded };
+    return { cfg: WB_SYNC_CFG, h53: wbH53, planBookUpdate, status, apply, releaseIfUnloaded, supportsForceAll: true };
   }
 
   const wbSyncInstance = createRemoteWbSync();
@@ -5459,7 +5460,7 @@ textarea {
             const res = await hotApi.apply(setMsg);
             showLandingToast(res.summary || ('Đã cập nhật xong v' + (res.version || '')));
           } else if (missingWb || (wbSt && wbSt['Trạng thái'] === 'Có bản mới')) {
-            const res = await wbSyncInstance.apply(setMsg);
+            const res = await wbSyncInstance.apply(setMsg, null, (hotSt && hotSt['Phiên bản mới nhất']) || undefined);
             showLandingToast(res['Lời báo'] || 'Đã đồng bộ Worldbook!');
           } else if (hotSt && hotSt['Trạng thái'] === 'Không rõ') {
             showLandingToast(hotSt['Giải thích'] || 'Chưa kết nối được máy chủ GitHub, đang dùng dữ liệu cục bộ.');
