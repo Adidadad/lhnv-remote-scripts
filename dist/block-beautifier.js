@@ -1,5 +1,5 @@
-// LHNV-REMOTE block-beautifier.js 7.11.39
-// Làm Đẹp Khối Lạc Viên v1.9.2 (vá parser tọa độ & đa đơn vị trên cùng dòng/lệch biên/0-based/thiếu tọa độ; + Hỗ trợ tỷ lệ bản đồ đa giai m/km/dặm/khu/tầng/hải lý per ô; Chiến Trường Chiến Thuật: Thẻ đơn vị + Thứ tự hành động + Bản đồ lưới chiến thuật; Tương thích § + vá zero-width/markdown header, đệ quy <zw>/<content>/<story>/<blockquote>, tách khối chung <p>, ghép inline cùng dòng, nhận cột | stage_in, chống kẹt streamingProcessor, hiển thị khối hoàn chỉnh ngay khi đang streaming chống chớp & throttle 45ms/rAF, bỏ qua node phụ cuối #chat như .acu-wrapper, cache clone thẻ & hỗ trợ Tauri Tavern)
+// LHNV-REMOTE block-beautifier.js 7.11.40
+// Làm Đẹp Khối Lạc Viên v1.9.3 (chống nháy khi streaming chuẩn SillyTavern — chỉ live-beautify khi có .st-v8-stream-block; siết chặt isReallyGenerating; vá parser tọa độ & đa đơn vị trên cùng dòng/lệch biên/0-based/thiếu tọa độ; + Hỗ trợ tỷ lệ bản đồ đa giai m/km/dặm/khu/tầng/hải lý per ô; Chiến Trường Chiến Thuật: Thẻ đơn vị + Thứ tự hành động + Bản đồ lưới chiến thuật; Tương thích § + vá zero-width/markdown header, đệ quy <zw>/<content>/<story>/<blockquote>, tách khối chung <p>, ghép inline cùng dòng, nhận cột | stage_in, chống kẹt streamingProcessor, hiển thị khối hoàn chỉnh ngay khi đang streaming chống chớp & throttle 45ms/rAF, bỏ qua node phụ cuối #chat như .acu-wrapper, cache clone thẻ & hỗ trợ Tauri Tavern)
 // Tự động biến các khối 【...】 (chữ thuần từ CoT mới hoặc thẻ <div style="border-left:..."> cũ)
 // thành thẻ giao diện trực quan trực tiếp trên DOM của .mes_text.
 // Không dùng iframe, không sửa dữ liệu tin nhắn gốc nên Khóa Xúc Xắc d100 và MVU đọc bình thường.
@@ -2463,13 +2463,16 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
 
   function isReallyGenerating() {
     try {
+      if (D.body && D.body.dataset && D.body.dataset.generating === 'true') return true;
+    } catch {}
+    try {
       const stCtx = HOST_W.SillyTavern?.getContext?.();
+      if (stCtx && stCtx.isStreaming === true) return true;
       if (stCtx && stCtx.streamingProcessor && !stCtx.streamingProcessor.isFinished && !stCtx.streamingProcessor.isStopped) return true;
     } catch {}
     try {
       if (HOST_W.is_send_press === true) return true;
     } catch {}
-    if (!isGenerating) return false;
     try {
       const stopBtn = D.getElementById('mes_stop');
       if (stopBtn) {
@@ -2479,6 +2482,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
         if (visible) return true;
       }
     } catch {}
+    if (!isGenerating) return false;
     if (Date.now() - Math.max(genStartedAt, lastMutationAt) > 12000) {
       isGenerating = false;
       genStartedAt = 0;
@@ -2533,6 +2537,10 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
     if (!lastMes) return false;
     const mesText = lastMes.querySelector?.('.mes_text');
     if (!mesText) return false;
+    // Standard SillyTavern overwrites the entire mesText.innerHTML on every streamed chunk,
+    // so replacing <p> nodes mid-stream causes rapid strobe flickering between plain text and cards.
+    // Only perform live mid-stream beautification when incremental .st-v8-stream-block containers are present.
+    if (!mesText.querySelector?.('.st-v8-stream-block')) return false;
     const fullTxt = mesText.textContent || '';
     if (fullTxt.indexOf('【') === -1) return false;
     const sigBefore = mesText.querySelectorAll('*').length + ':' + fullTxt.length + ':' + mesText.querySelectorAll('.lhnv-card,.lhnv-time-bar').length;
@@ -2583,6 +2591,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
         } else if (ENABLE_LIVE_STREAM_BEAUTIFY) {
           const targetMes = findStreamingTargetMessage(chatEl);
           const targetMesText = targetMes?.querySelector?.('.mes_text') || null;
+          if (!targetMesText || !targetMesText.querySelector?.('.st-v8-stream-block')) return;
           let relevant = !Array.isArray(records) || records.length === 0;
           if (!relevant && targetMesText) {
             for (const rec of records) {
