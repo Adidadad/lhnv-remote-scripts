@@ -1,4 +1,4 @@
-// LHNV-REMOTE opening.js 7.11.41
+// LHNV-REMOTE opening.js 7.11.42
 // Mở Đầu Luân Hồi Lạc Viên v4.1 (Lục Đại Lạc Viên · 6 Ấn Ký Gốc + Remote Worldbook 3-Way Merge)
 // - Nhúng offline 6 ấn ký chính thức (Wheel of Fortune, Justiciar, Door, Sun, Everlasting, Mother) làm ảnh nền & huy hiệu nút chọn.
 // - Bảng màu toàn cục (Landing + Setup + Kho Bản Lưu + Radar) đồng bộ sắc độ thực tế từng ấn ký gốc.
@@ -340,7 +340,7 @@
           const localCore = wbH53(m.coreNames.map((nm) => nm + '=' + wbH53(byName.get(nm) || '')).join('|')).slice(0, 12);
           if (localCore !== m.coreHash) coreMismatch = true;
         }
-        if ((savedHash && m.bookHash && savedHash !== m.bookHash) || coreMismatch || (m.count && entryCount !== m.count)) {
+        if ((savedHash && m.bookHash && savedHash !== m.bookHash) || coreMismatch || (m.count && entryCount < m.count)) {
           return {
             'Trạng thái': 'Có bản mới',
             'Có thể mở đầu': true,

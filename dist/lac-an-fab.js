@@ -1,4 +1,4 @@
-// LHNV-REMOTE lac-an-fab.js 7.11.41
+// LHNV-REMOTE lac-an-fab.js 7.11.42
 // ═══════════════════════════════════════════════════════════════
 // Lạc Ấn · Nút Bảng Trạng Thái Lơ Lửng (Luân Hồi Lạc Viên) v2.6 (Cập nhật nóng 1 chạm chuẩn Đấu La · Tự đồng bộ WB độc lập)
 // - Khóa giao diện theo Lạc Viên đang chơi: chỉ hiển thị [Lạc Viên hiện tại] hoặc [Mặc định (Lạc Ấn Gốc)]
@@ -796,7 +796,7 @@
           const localCore = wbH53(m.coreNames.map((nm) => nm + '=' + wbH53(byName.get(nm) || '')).join('|')).slice(0, 12);
           if (localCore !== m.coreHash) coreMismatch = true;
         }
-        if ((savedHash && m.bookHash && savedHash !== m.bookHash) || coreMismatch || (m.count && entryCount !== m.count)) {
+        if ((savedHash && m.bookHash && savedHash !== m.bookHash) || coreMismatch || (m.count && entryCount < m.count)) {
           return {
             'Trạng thái': 'Có bản mới',
             'Có thể mở đầu': true,
