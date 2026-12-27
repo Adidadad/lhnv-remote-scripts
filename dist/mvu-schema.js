@@ -1,4 +1,4 @@
-// LHNV-REMOTE mvu-schema.js 7.11.40
+// LHNV-REMOTE mvu-schema.js 7.11.41
 // mvu-schema.js — Luân Hồi Lạc Viên · MVU Schema chuẩn hóa (v2.1 — Hardened Zod v4)
 
 let registerMvuSchema;
@@ -457,7 +457,7 @@ const fameRankByScore = score => {
 };
 
 // Tự tính Thuộc tính phái sinh theo công thức chuẩn khi AI bỏ trống / toàn bộ = 0
-const computeDerivedFallback = (lucVi, realLucVi, mainProf, secProfs, bloodlines, equip) => {
+const computeDerivedFallback = (lucVi, realLucVi, mainProf, secProfs, bloodlines, equip, buffs = null) => {
   const eff = {};
   for (const k of STAT_NAMES) {
     const r = Number(realLucVi?.[k]) || 0;
@@ -624,6 +624,27 @@ const computeDerivedFallback = (lucVi, realLucVi, mainProf, secProfs, bloodlines
       }
     }
   }
+  if (isPlainObj(buffs)) {
+    const offBuffRe = /^(?:tắt|vô\s*hiệu|hết\s*hạn|tạm\s*dừng|đã\s*kết\s*thúc|không\s*hiệu\s*lực|inactive|disabled|expired)$/i;
+    const expBuffRe = /^(?:0|hết\s*hạn|đã\s*hết|expired)$/i;
+    for (const b of Object.values(buffs)) {
+      if (!isPlainObj(b)) continue;
+      if (offBuffRe.test(String(b['Trạng thái'] || '').trim())) continue;
+      if (expBuffRe.test(String(b['Thời gian còn lại'] == null ? '' : b['Thời gian còn lại']).trim())) continue;
+      let raw = b['Cộng thêm thuộc tính'];
+      if (raw == null || raw === '') raw = b['Cộng thuộc tính'];
+      if (raw == null || raw === '') continue;
+      if (typeof raw === 'string') {
+        scanAffixStats(raw);
+      } else if (isPlainObj(raw)) {
+        for (const [rk, rv] of Object.entries(raw)) {
+          const canon = statFoldMap.get(normFold(rk));
+          const v = Number(rv) || 0;
+          if (canon && v) eff[canon] += v;
+        }
+      }
+    }
+  }
   const isRangedWep = /(tầm xa|súng|cung|nỏ|phi đao|ám khí|phi tiêu)/.test(wepHint);
   const isFinesseWep = !isRangedWep && /(dao găm|đoản đao|đoản kiếm|tế kiếm|kiếm liễu|liễu kiếm|rapier|chủy thủ|trảo|nhẹ|roi|mẫn tiệp)/.test(wepHint);
   const basePhysAtk = isRangedWep ? (eff['Mẫn tiệp'] * 4) : (isFinesseWep ? Math.max(eff['Sức mạnh'] * 5, eff['Mẫn tiệp'] * 4) : (eff['Sức mạnh'] * 5));
@@ -685,14 +706,14 @@ const derivedStatsSchema = z.preprocess(
     'Phép thuật DEF': optInt,
   }).prefault({}),
 );
-const finalizeDerived = (d, lucVi, realLucVi, mainProf, secProfs, bloodlines, equip) => {
+const finalizeDerived = (d, lucVi, realLucVi, mainProf, secProfs, bloodlines, equip, buffs = null) => {
   const canCalc = hasAnyStat(lucVi) || hasAnyStat(realLucVi);
   const allZeroOrNull = !isPlainObj(d) || DERIVED_KEYS.every(k => d[k] === null || d[k] === undefined || Number(d[k]) <= 0);
   if (allZeroOrNull && canCalc) {
-    return computeDerivedFallback(lucVi, realLucVi, mainProf, secProfs, bloodlines, equip);
+    return computeDerivedFallback(lucVi, realLucVi, mainProf, secProfs, bloodlines, equip, buffs);
   }
   const hasNull = isPlainObj(d) && DERIVED_KEYS.some(k => d[k] === null || d[k] === undefined);
-  const fb = (hasNull && canCalc) ? computeDerivedFallback(lucVi, realLucVi, mainProf, secProfs, bloodlines, equip) : null;
+  const fb = (hasNull && canCalc) ? computeDerivedFallback(lucVi, realLucVi, mainProf, secProfs, bloodlines, equip, buffs) : null;
   const out = {};
   for (const k of DERIVED_KEYS) {
     const raw = isPlainObj(d) ? d[k] : null;
@@ -1556,7 +1577,7 @@ const characterSchema = z.preprocess(
     // Tự tính phái sinh khi cả 4 số đều 0/trống, hoặc chỉ bù khóa bị bỏ sót (GIỮ NGUYÊN 0 tường minh, vd Boss Phase 3 DEF=0)
     const derived = finalizeDerived(
       c['Thuộc tính phái sinh'], c['Lục vi'], c['Lục vi chân thực'],
-      c['Nghề chính'], c['Nghề kiêm nhiệm'], c['Huyết thống'], c['Trang bị'],
+      c['Nghề chính'], c['Nghề kiêm nhiệm'], c['Huyết thống'], c['Trang bị'], c['Buff đặc tính'],
     );
     const out = {
       ...c,
@@ -1967,7 +1988,7 @@ export const Schema = safeObj(z.object({
   const mcStats = mc['Bảng chỉ số'];
   mcStats['Thuộc tính phái sinh'] = finalizeDerived(
     mcStats['Thuộc tính phái sinh'], mcStats['Lục vi'], mcStats['Lục vi chân thực'],
-    mc['Nghề chính'], mc['Nghề kiêm nhiệm'], mc['Huyết thống'], mc['Trang bị'],
+    mc['Nghề chính'], mc['Nghề kiêm nhiệm'], mc['Huyết thống'], mc['Trang bị'], mc['Buff đặc tính'],
   );
 
   // 2b. Tự đồng bộ Tình trạng = 'Tử vong' cho Nhân vật chính khi HP.Tối đa > 0 && HP.Hiện tại <= 0

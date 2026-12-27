@@ -1,4 +1,4 @@
-// LHNV-REMOTE dice-lock.js 7.11.40
+// LHNV-REMOTE dice-lock.js 7.11.41
 // ═══════════════════════════════════════════════════════════════
 // Khóa Xúc Xắc d100 v4 — Luân Hồi Lạc Viên
 // - Gieo 12 viên/kho (P: Người chơi / N: Trung lập & Thế giới / E: Địch) bằng crypto.getRandomValues
@@ -302,6 +302,22 @@ function collectEquipStatBonus(bonusMap, item) {
   }
 }
 
+function collectBuffStatBonus(bonusMap, buffMap) {
+  if (!buffMap || typeof buffMap !== 'object' || Array.isArray(buffMap)) return;
+  const offRe = /^(?:tắt|vô\s*hiệu|hết\s*hạn|tạm\s*dừng|đã\s*kết\s*thúc|không\s*hiệu\s*lực|inactive|disabled|expired)$/i;
+  const expRe = /^(?:0|hết\s*hạn|đã\s*hết|expired)$/i;
+  for (const b of Object.values(buffMap)) {
+    if (!b || typeof b !== 'object' || Array.isArray(b)) continue;
+    if (offRe.test(String(b['Trạng thái'] || '').trim())) continue;
+    if (expRe.test(String(b['Thời gian còn lại'] == null ? '' : b['Thời gian còn lại']).trim())) continue;
+    let raw = b['Cộng thêm thuộc tính'];
+    if (raw == null || raw === '') raw = b['Cộng thuộc tính'];
+    if (raw == null || raw === '') continue;
+    if (typeof raw === 'string') collectStatText(bonusMap, raw);
+    else if (typeof raw === 'object') collectBonus(bonusMap, raw, 1);
+  }
+}
+
 function resolveBaseline(viGiai, baseFive) {
   const t = String(viGiai || '').normalize('NFC');
   if (/Nhất\s*Giai|\bG1\b/i.test(t)) return 8;
@@ -554,6 +570,8 @@ function computePlayerLockLine() {
       }
     }
 
+    collectBuffStatBonus(bonuses, mc['Buff đặc tính']);
+
     const eff = {};
     for (const k of BASE_STATS) {
       eff[k] = base[k] + (bonuses[k] || 0);
@@ -746,6 +764,7 @@ function computePlayerLockLine() {
               }
             }
           }
+          collectBuffStatBonus(nBon, npc['Buff đặc tính']);
           const nEff = {};
           for (const k of BASE_STATS) nEff[k] = nBase[k] + (nBon[k] || 0);
           const nGiai = npc['Vị giai'] || 'Nhất giai';
