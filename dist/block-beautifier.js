@@ -1,5 +1,5 @@
-// LHNV-REMOTE block-beautifier.js 7.11.42
-// Làm Đẹp Khối Lạc Viên v1.9.3 (chống nháy khi streaming chuẩn SillyTavern — chỉ live-beautify khi có .st-v8-stream-block; siết chặt isReallyGenerating; vá parser tọa độ & đa đơn vị trên cùng dòng/lệch biên/0-based/thiếu tọa độ; + Hỗ trợ tỷ lệ bản đồ đa giai m/km/dặm/khu/tầng/hải lý per ô; Chiến Trường Chiến Thuật: Thẻ đơn vị + Thứ tự hành động + Bản đồ lưới chiến thuật; Tương thích § + vá zero-width/markdown header, đệ quy <zw>/<content>/<story>/<blockquote>, tách khối chung <p>, ghép inline cùng dòng, nhận cột | stage_in, chống kẹt streamingProcessor, hiển thị khối hoàn chỉnh ngay khi đang streaming chống chớp & throttle 45ms/rAF, bỏ qua node phụ cuối #chat như .acu-wrapper, cache clone thẻ & hỗ trợ Tauri Tavern)
+// LHNV-REMOTE block-beautifier.js 7.11.43
+// Làm Đẹp Khối Lạc Viên v1.9.4 (Nâng cấp Làm Đẹp Cập Nhật Biến MVU chuẩn phong cách Đấu La: thanh thu gọn báo số sửa đổi & mục đổi, bảng <analysis> 2 cột làm mờ Giữ nguyên, danh sách JSONPatch đánh số có nhãn màu Đổi thành/Thêm mới/Cộng-Trừ/Xóa/Di chuyển + tự nâng cấp cả regex cũ & mới; chống nháy khi streaming chuẩn SillyTavern — chỉ live-beautify khi có .st-v8-stream-block; siết chặt isReallyGenerating; vá parser tọa độ & đa đơn vị trên cùng dòng/lệch biên/0-based/thiếu tọa độ; + Hỗ trợ tỷ lệ bản đồ đa giai m/km/dặm/khu/tầng/hải lý per ô; Chiến Trường Chiến Thuật: Thẻ đơn vị + Thứ tự hành động + Bản đồ lưới chiến thuật; Tương thích § + vá zero-width/markdown header, đệ quy <zw>/<content>/<story>/<blockquote>, tách khối chung <p>, ghép inline cùng dòng, nhận cột | stage_in, chống kẹt streamingProcessor, hiển thị khối hoàn chỉnh ngay khi đang streaming chống chớp & throttle 45ms/rAF, bỏ qua node phụ cuối #chat như .acu-wrapper, cache clone thẻ & hỗ trợ Tauri Tavern)
 // Tự động biến các khối 【...】 (chữ thuần từ CoT mới hoặc thẻ <div style="border-left:..."> cũ)
 // thành thẻ giao diện trực quan trực tiếp trên DOM của .mes_text.
 // Không dùng iframe, không sửa dữ liệu tin nhắn gốc nên Khóa Xúc Xắc d100 và MVU đọc bình thường.
@@ -217,6 +217,79 @@
   .mes_text .lhnv-bich-grid,.mes_text .lhnv-bich-grid-3{grid-template-columns:1fr;}
   .mes_text .lhnv-bar-row{grid-template-columns:minmax(85px,115px) minmax(0,1fr) auto;gap:6px;}
   .mes_text .lhnv-kv{grid-template-columns:1fr;gap:2px;}
+}
+
+
+/* ═══ LÀM ĐẸP CẬP NHẬT BIẾN MVU (PHONG CÁCH ĐẤU LA) ═══ */
+.mes_text .lhnv-upd{
+  margin:.65em 0;border:1px solid var(--SmartThemeBorderColor,rgba(255,255,255,.16));
+  border-left:3px solid var(--SmartThemeBorderColor,rgba(180,192,210,.55));
+  border-radius:4px;padding:0;font-size:.92em;line-height:1.55;
+  background:color-mix(in srgb,var(--SmartThemeBlurTintColor,#0d1016) 45%,rgba(12,14,18,.68));
+  color:var(--SmartThemeBodyColor,#e5e7eb);overflow:hidden;
+}
+html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-upd{
+  border-left-color:var(--cp-satin);
+}
+.mes_text .lhnv-upd>summary{
+  cursor:pointer;display:flex;flex-wrap:wrap;gap:.3em .9em;align-items:baseline;
+  padding:.42em .78em;list-style:none;user-select:none;
+}
+.mes_text .lhnv-upd>summary::-webkit-details-marker{display:none;}
+.mes_text .lhnv-upd>summary::marker{display:none;content:"";}
+.mes_text .lhnv-upd>summary::before{content:"▸";opacity:.7;margin-right:.1em;font-size:.92em;}
+.mes_text .lhnv-upd[open]>summary::before{content:"▾";}
+.mes_text .lhnv-upd>summary:hover{background:rgba(255,255,255,.04);}
+.mes_text .lhnv-upd-n{opacity:.72;font-size:.92em;}
+.mes_text .lhnv-upd[data-error="true"] .lhnv-upd-n:first-of-type{color:#f0a84a;opacity:1;}
+.mes_text .lhnv-upd-b{
+  padding:.45em .78em .72em;
+  border-top:1px dashed var(--SmartThemeBorderColor,rgba(255,255,255,.16));
+  max-height:460px;overflow-y:auto;
+}
+.mes_text .lhnv-upd-rows{display:flex;flex-direction:column;gap:.16em;}
+.mes_text .lhnv-upd-r{
+  display:grid;grid-template-columns:minmax(7.4em,11.5em) minmax(0,1fr);
+  gap:.2em .7em;padding:.14em 0;align-items:baseline;
+}
+.mes_text .lhnv-upd-r[data-keep="true"]{opacity:.48;}
+.mes_text .lhnv-upd-k{font-weight:700;color:inherit;}
+.mes_text .lhnv-upd-r[data-unknown="true"] .lhnv-upd-k{text-decoration:underline dotted;}
+.mes_text .lhnv-upd-ops{
+  margin:.55em 0 0;padding-left:1.75em;font-size:.92em;
+  display:flex;flex-direction:column;gap:.24em;
+}
+.mes_text .lhnv-upd-ops li{word-break:break-word;overflow-wrap:anywhere;}
+.mes_text .lhnv-op{
+  display:inline-block;padding:0 5px;border-radius:3px;
+  font-family:ui-monospace,Consolas,monospace;font-size:.88em;font-weight:600;
+  border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);
+  color:#f1f5f9;margin-right:4px;line-height:1.45;
+}
+.mes_text .lhnv-op-replace{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.22);color:#f3f4f6;}
+.mes_text .lhnv-op-insert,.mes_text .lhnv-op-add{background:rgba(46,229,157,.13);border-color:rgba(46,229,157,.38);color:#8ff5c8;}
+.mes_text .lhnv-op-delta{background:rgba(56,189,248,.13);border-color:rgba(56,189,248,.38);color:#9ad8fb;}
+.mes_text .lhnv-op-remove{background:rgba(255,99,115,.13);border-color:rgba(255,99,115,.40);color:#ffadb6;}
+.mes_text .lhnv-op-move{background:rgba(255,193,77,.13);border-color:rgba(255,193,77,.38);color:#ffd580;}
+.mes_text .lhnv-upd-p{color:inherit;}
+.mes_text .lhnv-upd-sep{opacity:.5;padding:0 .18em;}
+.mes_text .lhnv-upd-v{opacity:.82;word-break:break-word;overflow-wrap:anywhere;}
+.mes_text .lhnv-upd-raw{
+  margin:.45em 0 0;white-space:pre-wrap;font-size:.86em;opacity:.82;
+  font-family:ui-monospace,Consolas,monospace;max-height:300px;overflow-y:auto;
+}
+.mes_text .lhnv-upd-pending{
+  display:flex;flex-wrap:wrap;align-items:center;gap:.5em;padding:.45em .78em;
+}
+.mes_text .lhnv-upd-pending small{flex-basis:100%;opacity:.62;font-size:.88em;}
+.mes_text .lhnv-upd-dot{
+  width:.55em;height:.55em;border-radius:50%;background:currentColor;opacity:.65;
+  animation:lhnvUpdPulse 1.2s ease-in-out infinite;
+}
+@keyframes lhnvUpdPulse{50%{opacity:.15;}}
+@media (prefers-reduced-motion:reduce){.mes_text .lhnv-upd-dot{animation:none;}}
+@media (max-width:600px){
+  .mes_text .lhnv-upd-r{grid-template-columns:1fr;gap:.1em;}
 }
 
 /* ═══ ĐỒNG BỘ 6 LẠC VIÊN CHO KHỐI THÔNG BÁO TRONG CHAT (v1.4 · SOFT SANCTUARY) ═══ */
@@ -2492,17 +2565,342 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
     return true;
   }
 
+
+  // ═══ LÀM ĐẸP CẬP NHẬT BIẾN MVU (PHONG CÁCH ĐẤU LA) ═══
+  const LHNV_ANALYSIS_KEYS = new Set([
+    'Thời gian và thế giới',
+    'Nhân vật chính và chỉ số',
+    'Nghề nghiệp và huyết thống',
+    'Kỹ năng và buff',
+    'Trang bị, túi đồ và tiền tệ',
+    'Nhiệm vụ và mạo hiểm đoàn',
+    'Hồ sơ nhân vật',
+    'Thế lực, danh hiệu và cột mốc',
+    'Chiến đấu',
+    'Rương báu',
+    'Đời sống tình dục',
+  ]);
+  const LHNV_OP_LABEL = {
+    replace: 'Đổi thành',
+    insert: 'Thêm mới',
+    add: 'Thêm mới',
+    delta: 'Cộng/Trừ',
+    remove: 'Xóa',
+    move: 'Di chuyển',
+    copy: 'Sao chép',
+  };
+  const LHNV_MVU_FULL_RE = /<update(?:variable)?>([\s\S]*?)<\/update(?:variable)?>/gi;
+  const LHNV_KEEP_RE = /^(?:giữ\s*nguyên|không\s*đổi|không\s*có\s*thay\s*đổi|không\s*thay\s*đổi)\b/iu;
+
+  function decodeJsonPointerParts(p) {
+    return String(p || '').split('/').slice(1).map((x) => x.replace(/~1/g, '/').replace(/~0/g, '~'));
+  }
+
+  function decodeJsonPointer(p) {
+    return decodeJsonPointerParts(p).join(' › ');
+  }
+
+  function extractMvuTag(body, tag) {
+    const re = new RegExp('<' + tag + '\\b[^>]*>([\\s\\S]*?)(?:<\\/' + tag + '>|$)', 'i');
+    const m = re.exec(body);
+    return m ? m[1].trim() : '';
+  }
+
+  function extractBracketArray(text) {
+    const start = text.indexOf('[');
+    if (start < 0) return null;
+    let depth = 0, inStr = false, esc = false;
+    for (let i = start; i < text.length; i++) {
+      const ch = text[i];
+      if (inStr) {
+        if (esc) esc = false;
+        else if (ch === '\\') esc = true;
+        else if (ch === '"') inStr = false;
+        continue;
+      }
+      if (ch === '"') inStr = true;
+      else if (ch === '[') depth += 1;
+      else if (ch === ']') {
+        depth -= 1;
+        if (depth === 0) return { start, end: i + 1, json: text.slice(start, i + 1) };
+      }
+    }
+    return { start, end: text.length, json: text.slice(start) };
+  }
+
+  function parseMvuUpdateBlock(rawBody) {
+    const body = String(rawBody || '').trim();
+    let analysisText = extractMvuTag(body, 'analysis');
+    let patchText = extractMvuTag(body, 'JSONPatch');
+    if (!analysisText && !patchText && body) {
+      const arr = extractBracketArray(body);
+      if (arr) {
+        analysisText = body.slice(0, arr.start).replace(/<\/?(?:analysis|JSONPatch|jsonpatch)>/gi, '').trim();
+        patchText = arr.json.trim();
+      } else {
+        analysisText = body.replace(/<\/?(?:analysis|JSONPatch|jsonpatch)>/gi, '').trim();
+      }
+    }
+    const rows = analysisText
+      ? analysisText.split(/\r?\n/u).map((l) => l.trim()).filter((l) => l && !/^\/\//.test(l) && !/^#/.test(l)).map((l) => {
+          let sepIdx = l.indexOf('|');
+          const fullIdx = l.indexOf('｜');
+          if (fullIdx >= 0 && (sepIdx < 0 || fullIdx < sepIdx)) sepIdx = fullIdx;
+          if (sepIdx > 0) {
+            const k = l.slice(0, sepIdx).trim();
+            const v = l.slice(sepIdx + 1).trim();
+            return [k, v, LHNV_KEEP_RE.test(v)];
+          }
+          const cIdx = l.indexOf(':');
+          if (cIdx > 0 && cIdx < 40) {
+            const k = l.slice(0, cIdx).trim();
+            const v = l.slice(cIdx + 1).trim();
+            if (LHNV_ANALYSIS_KEYS.has(k) || /^\p{L}/u.test(k)) return [k, v, LHNV_KEEP_RE.test(v)];
+          }
+          return ['', l, LHNV_KEEP_RE.test(l)];
+        })
+      : [];
+
+    let ops = null, error = '';
+    if (patchText) {
+      let cleanJson = patchText.replace(/^\s*`{3,}(?:json)?\s*/i, '').replace(/\s*`{3,}\s*$/i, '').trim();
+      try {
+        const parsed = JSON.parse(cleanJson);
+        if (Array.isArray(parsed)) ops = parsed;
+        else error = 'JSONPatch không phải là mảng';
+      } catch (e1) {
+        try {
+          const relaxed = cleanJson.replace(/,\s*([}\]])/g, '$1');
+          const parsed2 = JSON.parse(relaxed);
+          if (Array.isArray(parsed2)) ops = parsed2;
+          else error = 'JSONPatch không phải là mảng';
+        } catch (e2) {
+          error = 'JSONPatch lỗi cú pháp: ' + (e1 && e1.message ? e1.message : String(e1));
+        }
+      }
+    } else {
+      error = 'Không có JSONPatch';
+    }
+    return { rows, ops, error, rawBody: body };
+  }
+
+  function mvuFullVal(v) {
+    try { return typeof v === 'string' ? v : JSON.stringify(v); } catch { return String(v); }
+  }
+
+  function mvuShortVal(v, maxLen = 240) {
+    const s = mvuFullVal(v);
+    return s && s.length > maxLen ? s.slice(0, maxLen) + '…' : s;
+  }
+
+  function makeMvuEl(tag, attrs, kids) {
+    const n = D.createElement(tag);
+    if (attrs) {
+      for (const k of Object.keys(attrs)) {
+        const v = attrs[k];
+        if (v == null || v === false) continue;
+        if (k === 'text') n.textContent = String(v);
+        else n.setAttribute(k, v === true ? '' : String(v));
+      }
+    }
+    if (Array.isArray(kids)) {
+      for (const c of kids) {
+        if (c == null || c === false) continue;
+        n.appendChild(typeof c === 'string' ? D.createTextNode(c) : c);
+      }
+    }
+    return n;
+  }
+
+  function appendPathEl(parent, pointer) {
+    const parts = decodeJsonPointerParts(pointer);
+    parts.forEach((seg, idx) => {
+      if (idx > 0) parent.appendChild(makeMvuEl('span', { class: 'lhnv-upd-sep', text: '›' }));
+      parent.appendChild(D.createTextNode(seg));
+    });
+  }
+
+  function buildMvuCard(rawBody, wasOpen = false) {
+    const r = parseMvuUpdateBlock(rawBody);
+    const changes = r.ops ? r.ops.length : 0;
+    const kept = r.rows.filter((row) => row[2]).length;
+    const changedCats = r.rows.length - kept;
+
+    const sumKids = [
+      makeMvuEl('b', { text: 'Cập nhật biến' }),
+      makeMvuEl('span', { class: 'lhnv-upd-n', text: r.error ? r.error : (changes ? 'Sửa đổi ' + changes + ' chỗ' : 'Không có sửa đổi') }),
+    ];
+    if (r.rows.length) {
+      sumKids.push(makeMvuEl('span', { class: 'lhnv-upd-n', text: changedCats + ' mục có thay đổi' }));
+    }
+    const summary = makeMvuEl('summary', null, sumKids);
+
+    const bodyKids = [];
+    if (r.rows.length) {
+      const rowEls = r.rows.map(([k, v, isKeep]) => makeMvuEl('div', {
+        class: 'lhnv-upd-r',
+        'data-keep': isKeep ? 'true' : null,
+        'data-unknown': k && !LHNV_ANALYSIS_KEYS.has(k) ? 'true' : null,
+      }, [
+        makeMvuEl('span', { class: 'lhnv-upd-k', text: k || '—' }),
+        makeMvuEl('span', { text: v }),
+      ]));
+      bodyKids.push(makeMvuEl('div', { class: 'lhnv-upd-rows' }, rowEls));
+    }
+    if (r.ops && r.ops.length) {
+      const opEls = r.ops.map((o) => {
+        const opRaw = String((o && o.op) || '').toLowerCase();
+        const opCls = LHNV_OP_LABEL[opRaw] ? 'lhnv-op lhnv-op-' + opRaw : 'lhnv-op';
+        const opTxt = LHNV_OP_LABEL[opRaw] || String((o && o.op) || '?');
+        const liKids = [makeMvuEl('code', { class: opCls, text: opTxt }), ' '];
+        const pathEl = makeMvuEl('span', { class: 'lhnv-upd-p' });
+        if (opRaw === 'move' && o && o.from) {
+          appendPathEl(pathEl, o.from);
+          liKids.push(pathEl);
+          const dstEl = makeMvuEl('span', { class: 'lhnv-upd-p' });
+          dstEl.appendChild(D.createTextNode(' → '));
+          appendPathEl(dstEl, o.path || o.to || '');
+          liKids.push(dstEl);
+        } else {
+          appendPathEl(pathEl, o && (o.path || o.from || ''));
+          liKids.push(pathEl);
+        }
+        if (opRaw !== 'remove' && opRaw !== 'move' && o && Object.prototype.hasOwnProperty.call(o, 'value')) {
+          const valShown = (opRaw === 'delta' && typeof o.value === 'number' && o.value > 0)
+            ? ('+' + o.value)
+            : mvuShortVal(o.value);
+          liKids.push(makeMvuEl('span', {
+            class: 'lhnv-upd-v',
+            title: mvuFullVal(o.value),
+            text: ' = ' + valShown,
+          }));
+        }
+        return makeMvuEl('li', null, liKids);
+      });
+      bodyKids.push(makeMvuEl('ol', { class: 'lhnv-upd-ops' }, opEls));
+    }
+    if (r.error || (!r.rows.length && !(r.ops && r.ops.length))) {
+      bodyKids.push(makeMvuEl('pre', { class: 'lhnv-upd-raw', text: r.rawBody }));
+    }
+
+    return makeMvuEl('details', {
+      class: 'lhnv-upd',
+      'data-lhnv-upd': 'done',
+      'data-error': r.error ? 'true' : null,
+      open: wasOpen ? true : null,
+    }, [summary, makeMvuEl('div', { class: 'lhnv-upd-b' }, bodyKids)]);
+  }
+
+  function buildMvuPendingEl() {
+    return makeMvuEl('div', { class: 'lhnv-upd lhnv-upd-pending', 'data-lhnv-upd': 'pending', role: 'status' }, [
+      makeMvuEl('span', { class: 'lhnv-upd-dot', 'aria-hidden': 'true' }),
+      makeMvuEl('b', { text: 'Đang cập nhật biến…' }),
+      makeMvuEl('small', { text: 'Sau khi tạo xong mà vẫn dừng ở đây nghĩa là khối cập nhật viết chưa hoàn chỉnh (thiếu thẻ đóng), lượt này biến sẽ không cập nhật.' }),
+    ]);
+  }
+
+  function getRawMvuBlocksForMes(mes) {
+    try {
+      const idRaw = mes?.getAttribute?.('mesid');
+      if (idRaw == null || idRaw === '') return [];
+      const mesId = Number(idRaw);
+      if (!Number.isInteger(mesId) || mesId < 0) return [];
+      const stCtx = HOST_W.SillyTavern?.getContext?.();
+      const raw = stCtx?.chat?.[mesId]?.mes;
+      if (typeof raw !== 'string' || !raw) return [];
+      const out = [];
+      let m;
+      LHNV_MVU_FULL_RE.lastIndex = 0;
+      while ((m = LHNV_MVU_FULL_RE.exec(raw)) !== null) out.push(m[1]);
+      return out;
+    } catch {
+      return [];
+    }
+  }
+
+  function findLegacyMvuWrapper(detailsEl) {
+    const p = detailsEl?.parentElement;
+    if (p && p.tagName === 'DIV' && p.children?.length === 1 && /width\s*:\s*80%/i.test(p.getAttribute?.('style') || '')) {
+      return p;
+    }
+    return detailsEl;
+  }
+
+  function removeAdjacentLegacyStyle(target, marker) {
+    try {
+      const next = target?.nextElementSibling;
+      if (next && next.tagName === 'STYLE' && (next.textContent || '').includes(marker)) {
+        next.remove();
+      }
+    } catch {}
+  }
+
+  function upgradeMvuBlocks(mes, mesText) {
+    if (!mesText || typeof mesText.querySelectorAll !== 'function') return 0;
+    const rawBlocks = getRawMvuBlocksForMes(mes);
+    let upgraded = 0;
+
+    // 1. New regex placeholders: details.lhnv-upd[data-lhnv-upd="raw"]
+    const newNodes = Array.from(mesText.querySelectorAll('details.lhnv-upd[data-lhnv-upd="raw"]'));
+    newNodes.forEach((el, i) => {
+      const rawEl = el.querySelector?.('.lhnv-upd-raw');
+      const fallback = rawEl ? (rawEl.textContent || '') : (el.textContent || '');
+      const rawBody = (i < rawBlocks.length && rawBlocks[i]) ? rawBlocks[i] : fallback;
+      const card = buildMvuCard(rawBody, el.hasAttribute?.('open'));
+      el.replaceWith(card);
+      upgraded += 1;
+    });
+
+    // 2. Legacy full blocks: details.thinking-description (before user clicks Hot Update)
+    const legacyFull = Array.from(mesText.querySelectorAll('details.thinking-description')).filter((el) => {
+      const sum = el.querySelector?.('summary');
+      return /Cập\s*Nhật\s*Biến/i.test(sum?.textContent || '');
+    });
+    legacyFull.forEach((el, i) => {
+      const target = findLegacyMvuWrapper(el);
+      removeAdjacentLegacyStyle(target, '.thinking-description');
+      const bodyDiv = el.querySelector?.('div');
+      const fallback = bodyDiv ? (bodyDiv.textContent || '') : '';
+      const rawBody = (i < rawBlocks.length && rawBlocks[i]) ? rawBlocks[i] : fallback;
+      const card = buildMvuCard(rawBody, el.hasAttribute?.('open'));
+      target.replaceWith(card);
+      upgraded += 1;
+    });
+
+    // 3. Legacy pending blocks: details.loading-details
+    const legacyPend = Array.from(mesText.querySelectorAll('details.loading-details')).filter((el) => {
+      const sum = el.querySelector?.('summary');
+      return /Đang\s*Cập\s*Nhật\s*Biến/i.test(sum?.textContent || '');
+    });
+    legacyPend.forEach((el, i) => {
+      const target = findLegacyMvuWrapper(el);
+      removeAdjacentLegacyStyle(target, '.loading-details');
+      const useIdx = newNodes.length + legacyFull.length + i;
+      if (useIdx < rawBlocks.length && rawBlocks[useIdx]) {
+        target.replaceWith(buildMvuCard(rawBlocks[useIdx], false));
+      } else {
+        target.replaceWith(buildMvuPendingEl());
+      }
+      upgraded += 1;
+    });
+
+    return upgraded;
+  }
+
   function processMessageEl(mes, force = false) {
     if (!mes) return;
     const mesText = mes.querySelector?.('.mes_text');
     if (!mesText) return;
-    const sig = mesText.querySelectorAll('*').length + ':' + (mesText.textContent || '').length + ':' + mesText.querySelectorAll('.lhnv-card,.lhnv-time-bar').length;
-    if (!force && seen.get(mesText) === sig) return;
+    const hasPendingMvu = !!mesText.querySelector?.('details.lhnv-upd[data-lhnv-upd="raw"], details.thinking-description, details.loading-details');
+    const sigNow = () => mesText.querySelectorAll('*').length + ':' + (mesText.textContent || '').length + ':' + mesText.querySelectorAll('.lhnv-card,.lhnv-time-bar,.lhnv-upd[data-lhnv-upd="done"]').length;
+    const sig = sigNow();
+    if (!force && !hasPendingMvu && seen.get(mesText) === sig) return;
     ensureStyle();
+    upgradeMvuBlocks(mes, mesText);
     upgradeLegacyDivs(mesText);
     upgradePlainBlocks(mesText);
     if (mo) { try { mo.takeRecords(); } catch {} }
-    seen.set(mesText, mesText.querySelectorAll('*').length + ':' + (mesText.textContent || '').length + ':' + mesText.querySelectorAll('.lhnv-card,.lhnv-time-bar').length);
+    seen.set(mesText, sigNow());
   }
 
   function findStreamingTargetMessage(chatEl) {
@@ -2721,7 +3119,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
       try { stops.pop()(); } catch {}
     }
   };
-  const testApi = { processMessageEl, scanAll, forceRescan, scanStreamingActiveMessage, findStreamingTargetMessage, isTailStableBreak, buildCardElement, elToLines, elToRichLines, formatInlineHtml, sanitizeRichHtml, extractRichValHtml, isReallyGenerating, isContinuationNode, isSkippableSpacer, CSS_TEXT };
+  const testApi = { processMessageEl, scanAll, forceRescan, scanStreamingActiveMessage, findStreamingTargetMessage, isTailStableBreak, buildCardElement, elToLines, elToRichLines, formatInlineHtml, sanitizeRichHtml, extractRichValHtml, isReallyGenerating, isContinuationNode, isSkippableSpacer, parseMvuUpdateBlock, buildMvuCard, upgradeMvuBlocks, CSS_TEXT };
 
   HOST_W.__lhnvBeautifierStop = stopFn;
   SELF_W.__lhnvBeautifierStop = stopFn;
