@@ -1,5 +1,5 @@
-// LHNV-REMOTE block-beautifier.js 7.11.43
-// Làm Đẹp Khối Lạc Viên v1.9.4 (Nâng cấp Làm Đẹp Cập Nhật Biến MVU chuẩn phong cách Đấu La: thanh thu gọn báo số sửa đổi & mục đổi, bảng <analysis> 2 cột làm mờ Giữ nguyên, danh sách JSONPatch đánh số có nhãn màu Đổi thành/Thêm mới/Cộng-Trừ/Xóa/Di chuyển + tự nâng cấp cả regex cũ & mới; chống nháy khi streaming chuẩn SillyTavern — chỉ live-beautify khi có .st-v8-stream-block; siết chặt isReallyGenerating; vá parser tọa độ & đa đơn vị trên cùng dòng/lệch biên/0-based/thiếu tọa độ; + Hỗ trợ tỷ lệ bản đồ đa giai m/km/dặm/khu/tầng/hải lý per ô; Chiến Trường Chiến Thuật: Thẻ đơn vị + Thứ tự hành động + Bản đồ lưới chiến thuật; Tương thích § + vá zero-width/markdown header, đệ quy <zw>/<content>/<story>/<blockquote>, tách khối chung <p>, ghép inline cùng dòng, nhận cột | stage_in, chống kẹt streamingProcessor, hiển thị khối hoàn chỉnh ngay khi đang streaming chống chớp & throttle 45ms/rAF, bỏ qua node phụ cuối #chat như .acu-wrapper, cache clone thẻ & hỗ trợ Tauri Tavern)
+// LHNV-REMOTE block-beautifier.js 7.11.44
+// Làm Đẹp Khối Lạc Viên v1.9.5 (Sửa lỗi SillyTavern thêm tiền tố custom- vào class & gỡ data-* khiến MVU không tự nâng cấp sang giao diện Đấu La; bỏ giới hạn max-height của .lhnv-upd-b để cuộn tự nhiên; Nâng cấp Làm Đẹp Cập Nhật Biến MVU chuẩn phong cách Đấu La: thanh thu gọn báo số sửa đổi & mục đổi, bảng <analysis> 2 cột làm mờ Giữ nguyên, danh sách JSONPatch đánh số có nhãn màu Đổi thành/Thêm mới/Cộng-Trừ/Xóa/Di chuyển + tự nâng cấp cả regex cũ & mới; chống nháy khi streaming chuẩn SillyTavern — chỉ live-beautify khi có .st-v8-stream-block; siết chặt isReallyGenerating; vá parser tọa độ & đa đơn vị trên cùng dòng/lệch biên/0-based/thiếu tọa độ; + Hỗ trợ tỷ lệ bản đồ đa giai m/km/dặm/khu/tầng/hải lý per ô; Chiến Trường Chiến Thuật: Thẻ đơn vị + Thứ tự hành động + Bản đồ lưới chiến thuật; Tương thích § + vá zero-width/markdown header, đệ quy <zw>/<content>/<story>/<blockquote>, tách khối chung <p>, ghép inline cùng dòng, nhận cột | stage_in, chống kẹt streamingProcessor, hiển thị khối hoàn chỉnh ngay khi đang streaming chống chớp & throttle 45ms/rAF, bỏ qua node phụ cuối #chat như .acu-wrapper, cache clone thẻ & hỗ trợ Tauri Tavern)
 // Tự động biến các khối 【...】 (chữ thuần từ CoT mới hoặc thẻ <div style="border-left:..."> cũ)
 // thành thẻ giao diện trực quan trực tiếp trên DOM của .mes_text.
 // Không dùng iframe, không sửa dữ liệu tin nhắn gốc nên Khóa Xúc Xắc d100 và MVU đọc bình thường.
@@ -220,32 +220,31 @@
 }
 
 
-/* ═══ LÀM ĐẸP CẬP NHẬT BIẾN MVU (PHONG CÁCH ĐẤU LA) ═══ */
-.mes_text .lhnv-upd{
+/* ═══ LÀM ĐẸP CẬP NHẬT BIẾN MVU (PHONG CÁCH ĐẤU LA · HỖ TRỢ TIỀN TỐ custom- CỦA SILLYTAVERN) ═══ */
+.mes_text :is(.lhnv-upd,.custom-lhnv-upd){
   margin:.65em 0;border:1px solid var(--SmartThemeBorderColor,rgba(255,255,255,.16));
   border-left:3px solid var(--SmartThemeBorderColor,rgba(180,192,210,.55));
   border-radius:4px;padding:0;font-size:.92em;line-height:1.55;
   background:color-mix(in srgb,var(--SmartThemeBlurTintColor,#0d1016) 45%,rgba(12,14,18,.68));
   color:var(--SmartThemeBodyColor,#e5e7eb);overflow:hidden;
 }
-html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-upd{
+html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text :is(.lhnv-upd,.custom-lhnv-upd){
   border-left-color:var(--cp-satin);
 }
-.mes_text .lhnv-upd>summary{
+.mes_text :is(.lhnv-upd,.custom-lhnv-upd)>summary{
   cursor:pointer;display:flex;flex-wrap:wrap;gap:.3em .9em;align-items:baseline;
   padding:.42em .78em;list-style:none;user-select:none;
 }
-.mes_text .lhnv-upd>summary::-webkit-details-marker{display:none;}
-.mes_text .lhnv-upd>summary::marker{display:none;content:"";}
-.mes_text .lhnv-upd>summary::before{content:"▸";opacity:.7;margin-right:.1em;font-size:.92em;}
-.mes_text .lhnv-upd[open]>summary::before{content:"▾";}
-.mes_text .lhnv-upd>summary:hover{background:rgba(255,255,255,.04);}
-.mes_text .lhnv-upd-n{opacity:.72;font-size:.92em;}
-.mes_text .lhnv-upd[data-error="true"] .lhnv-upd-n:first-of-type{color:#f0a84a;opacity:1;}
-.mes_text .lhnv-upd-b{
+.mes_text :is(.lhnv-upd,.custom-lhnv-upd)>summary::-webkit-details-marker{display:none;}
+.mes_text :is(.lhnv-upd,.custom-lhnv-upd)>summary::marker{display:none;content:"";}
+.mes_text :is(.lhnv-upd,.custom-lhnv-upd)>summary::before{content:"▸";opacity:.7;margin-right:.1em;font-size:.92em;}
+.mes_text :is(.lhnv-upd,.custom-lhnv-upd)[open]>summary::before{content:"▾";}
+.mes_text :is(.lhnv-upd,.custom-lhnv-upd)>summary:hover{background:rgba(255,255,255,.04);}
+.mes_text :is(.lhnv-upd-n,.custom-lhnv-upd-n){opacity:.72;font-size:.92em;}
+.mes_text :is(.lhnv-upd,.custom-lhnv-upd)[data-error="true"] :is(.lhnv-upd-n,.custom-lhnv-upd-n):first-of-type{color:#f0a84a;opacity:1;}
+.mes_text :is(.lhnv-upd-b,.custom-lhnv-upd-b){
   padding:.45em .78em .72em;
   border-top:1px dashed var(--SmartThemeBorderColor,rgba(255,255,255,.16));
-  max-height:460px;overflow-y:auto;
 }
 .mes_text .lhnv-upd-rows{display:flex;flex-direction:column;gap:.16em;}
 .mes_text .lhnv-upd-r{
@@ -274,20 +273,20 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-u
 .mes_text .lhnv-upd-p{color:inherit;}
 .mes_text .lhnv-upd-sep{opacity:.5;padding:0 .18em;}
 .mes_text .lhnv-upd-v{opacity:.82;word-break:break-word;overflow-wrap:anywhere;}
-.mes_text .lhnv-upd-raw{
+.mes_text :is(.lhnv-upd-raw,.custom-lhnv-upd-raw){
   margin:.45em 0 0;white-space:pre-wrap;font-size:.86em;opacity:.82;
   font-family:ui-monospace,Consolas,monospace;max-height:300px;overflow-y:auto;
 }
-.mes_text .lhnv-upd-pending{
+.mes_text :is(.lhnv-upd-pending,.custom-lhnv-upd-pending){
   display:flex;flex-wrap:wrap;align-items:center;gap:.5em;padding:.45em .78em;
 }
-.mes_text .lhnv-upd-pending small{flex-basis:100%;opacity:.62;font-size:.88em;}
-.mes_text .lhnv-upd-dot{
+.mes_text :is(.lhnv-upd-pending,.custom-lhnv-upd-pending) small{flex-basis:100%;opacity:.62;font-size:.88em;}
+.mes_text :is(.lhnv-upd-dot,.custom-lhnv-upd-dot){
   width:.55em;height:.55em;border-radius:50%;background:currentColor;opacity:.65;
   animation:lhnvUpdPulse 1.2s ease-in-out infinite;
 }
 @keyframes lhnvUpdPulse{50%{opacity:.15;}}
-@media (prefers-reduced-motion:reduce){.mes_text .lhnv-upd-dot{animation:none;}}
+@media (prefers-reduced-motion:reduce){.mes_text :is(.lhnv-upd-dot,.custom-lhnv-upd-dot){animation:none;}}
 @media (max-width:600px){
   .mes_text .lhnv-upd-r{grid-template-columns:1fr;gap:.1em;}
 }
@@ -2792,7 +2791,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
   }
 
   function buildMvuPendingEl() {
-    return makeMvuEl('div', { class: 'lhnv-upd lhnv-upd-pending', 'data-lhnv-upd': 'pending', role: 'status' }, [
+    return makeMvuEl('div', { class: 'lhnv-upd lhnv-upd-pending', 'data-lhnv-upd': 'pending-done', role: 'status' }, [
       makeMvuEl('span', { class: 'lhnv-upd-dot', 'aria-hidden': 'true' }),
       makeMvuEl('b', { text: 'Đang cập nhật biến…' }),
       makeMvuEl('small', { text: 'Sau khi tạo xong mà vẫn dừng ở đây nghĩa là khối cập nhật viết chưa hoàn chỉnh (thiếu thẻ đóng), lượt này biến sẽ không cập nhật.' }),
@@ -2806,13 +2805,16 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
       const mesId = Number(idRaw);
       if (!Number.isInteger(mesId) || mesId < 0) return [];
       const stCtx = HOST_W.SillyTavern?.getContext?.();
-      const raw = stCtx?.chat?.[mesId]?.mes;
-      if (typeof raw !== 'string' || !raw) return [];
-      const out = [];
-      let m;
-      LHNV_MVU_FULL_RE.lastIndex = 0;
-      while ((m = LHNV_MVU_FULL_RE.exec(raw)) !== null) out.push(m[1]);
-      return out;
+      const msg = stCtx?.chat?.[mesId];
+      const candidates = [msg?.mes, msg?.extra?.display_text].filter((s) => typeof s === 'string' && s);
+      for (const raw of candidates) {
+        const out = [];
+        let m;
+        LHNV_MVU_FULL_RE.lastIndex = 0;
+        while ((m = LHNV_MVU_FULL_RE.exec(raw)) !== null) out.push(m[1]);
+        if (out.length) return out;
+      }
+      return [];
     } catch {
       return [];
     }
@@ -2826,55 +2828,76 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
     return detailsEl;
   }
 
-  function removeAdjacentLegacyStyle(target, marker) {
+  function removeAdjacentLegacyStyle(target, markers) {
     try {
       const next = target?.nextElementSibling;
-      if (next && next.tagName === 'STYLE' && (next.textContent || '').includes(marker)) {
-        next.remove();
-      }
+      if (!next || next.tagName !== 'STYLE') return;
+      const txt = next.textContent || '';
+      const list = Array.isArray(markers) ? markers : [markers];
+      if (list.some((mk) => txt.includes(mk))) next.remove();
     } catch {}
   }
+
+  function dedupeEls(list) {
+    const seen = new Set();
+    const out = [];
+    for (const el of list) {
+      if (el && !seen.has(el)) { seen.add(el); out.push(el); }
+    }
+    return out;
+  }
+
+  const MVU_RAW_SEL = 'details.lhnv-upd:not([data-lhnv-upd="done"]), details.custom-lhnv-upd:not([data-lhnv-upd="done"]), details[data-lhnv-upd="raw"]';
+  const MVU_LEG_FULL_SEL = 'details.thinking-description, details.custom-thinking-description';
+  const MVU_LEG_PEND_SEL = 'details.loading-details, details.custom-loading-details';
+  const MVU_NEW_PEND_SEL = 'div.custom-lhnv-upd-pending:not([data-lhnv-upd="pending-done"]), div.lhnv-upd-pending:not([data-lhnv-upd="pending-done"]), [data-lhnv-upd="pending"]:not([data-lhnv-upd="pending-done"])';
+  const MVU_PENDING_ANY_SEL = MVU_RAW_SEL + ', ' + MVU_LEG_FULL_SEL + ', ' + MVU_LEG_PEND_SEL + ', ' + MVU_NEW_PEND_SEL;
 
   function upgradeMvuBlocks(mes, mesText) {
     if (!mesText || typeof mesText.querySelectorAll !== 'function') return 0;
     const rawBlocks = getRawMvuBlocksForMes(mes);
     let upgraded = 0;
 
-    // 1. New regex placeholders: details.lhnv-upd[data-lhnv-upd="raw"]
-    const newNodes = Array.from(mesText.querySelectorAll('details.lhnv-upd[data-lhnv-upd="raw"]'));
+    // 1. New & SillyTavern custom-* prefixed full blocks (with or without data-lhnv-upd)
+    const newNodes = dedupeEls(Array.from(mesText.querySelectorAll(MVU_RAW_SEL)));
     newNodes.forEach((el, i) => {
-      const rawEl = el.querySelector?.('.lhnv-upd-raw');
-      const fallback = rawEl ? (rawEl.textContent || '') : (el.textContent || '');
+      const rawEl = el.querySelector?.('.lhnv-upd-raw, .custom-lhnv-upd-raw, pre');
+      const bodyEl = rawEl || el.querySelector?.('.lhnv-upd-b, .custom-lhnv-upd-b, div');
+      const fallback = bodyEl ? (bodyEl.textContent || '') : (el.textContent || '');
       const rawBody = (i < rawBlocks.length && rawBlocks[i]) ? rawBlocks[i] : fallback;
       const card = buildMvuCard(rawBody, el.hasAttribute?.('open'));
       el.replaceWith(card);
       upgraded += 1;
     });
 
-    // 2. Legacy full blocks: details.thinking-description (before user clicks Hot Update)
-    const legacyFull = Array.from(mesText.querySelectorAll('details.thinking-description')).filter((el) => {
+    // 2. Legacy full blocks: details.thinking-description / details.custom-thinking-description
+    const legacyFull = dedupeEls(Array.from(mesText.querySelectorAll(MVU_LEG_FULL_SEL))).filter((el) => {
       const sum = el.querySelector?.('summary');
       return /Cập\s*Nhật\s*Biến/i.test(sum?.textContent || '');
     });
     legacyFull.forEach((el, i) => {
       const target = findLegacyMvuWrapper(el);
-      removeAdjacentLegacyStyle(target, '.thinking-description');
+      removeAdjacentLegacyStyle(target, ['.thinking-description', '.custom-thinking-description']);
       const bodyDiv = el.querySelector?.('div');
       const fallback = bodyDiv ? (bodyDiv.textContent || '') : '';
-      const rawBody = (i < rawBlocks.length && rawBlocks[i]) ? rawBlocks[i] : fallback;
+      const useIdx = newNodes.length + i;
+      const rawBody = (useIdx < rawBlocks.length && rawBlocks[useIdx]) ? rawBlocks[useIdx] : fallback;
       const card = buildMvuCard(rawBody, el.hasAttribute?.('open'));
       target.replaceWith(card);
       upgraded += 1;
     });
 
-    // 3. Legacy pending blocks: details.loading-details
-    const legacyPend = Array.from(mesText.querySelectorAll('details.loading-details')).filter((el) => {
+    // 3. Pending blocks: legacy loading-details / custom-loading-details & new custom-lhnv-upd-pending
+    const legacyPend = dedupeEls(Array.from(mesText.querySelectorAll(MVU_LEG_PEND_SEL))).filter((el) => {
       const sum = el.querySelector?.('summary');
       return /Đang\s*Cập\s*Nhật\s*Biến/i.test(sum?.textContent || '');
     });
-    legacyPend.forEach((el, i) => {
-      const target = findLegacyMvuWrapper(el);
-      removeAdjacentLegacyStyle(target, '.loading-details');
+    const newPend = dedupeEls(Array.from(mesText.querySelectorAll(MVU_NEW_PEND_SEL)));
+    const allPend = dedupeEls(legacyPend.concat(newPend));
+    allPend.forEach((el, i) => {
+      const isLegacy = legacyPend.includes(el);
+      const target = isLegacy ? findLegacyMvuWrapper(el) : el;
+      if (isLegacy) removeAdjacentLegacyStyle(target, ['.loading-details', '.custom-loading-details']);
       const useIdx = newNodes.length + legacyFull.length + i;
       if (useIdx < rawBlocks.length && rawBlocks[useIdx]) {
         target.replaceWith(buildMvuCard(rawBlocks[useIdx], false));
@@ -2891,8 +2914,8 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
     if (!mes) return;
     const mesText = mes.querySelector?.('.mes_text');
     if (!mesText) return;
-    const hasPendingMvu = !!mesText.querySelector?.('details.lhnv-upd[data-lhnv-upd="raw"], details.thinking-description, details.loading-details');
-    const sigNow = () => mesText.querySelectorAll('*').length + ':' + (mesText.textContent || '').length + ':' + mesText.querySelectorAll('.lhnv-card,.lhnv-time-bar,.lhnv-upd[data-lhnv-upd="done"]').length;
+    const hasPendingMvu = !!mesText.querySelector?.(MVU_PENDING_ANY_SEL);
+    const sigNow = () => mesText.querySelectorAll('*').length + ':' + (mesText.textContent || '').length + ':' + mesText.querySelectorAll('.lhnv-card,.lhnv-time-bar,.lhnv-upd[data-lhnv-upd="done"],.lhnv-upd[data-lhnv-upd="pending-done"]').length;
     const sig = sigNow();
     if (!force && !hasPendingMvu && seen.get(mesText) === sig) return;
     ensureStyle();
@@ -2903,7 +2926,7 @@ html[data-lhnv-chat-park]:not([data-lhnv-chat-park="default"]) .mes_text .lhnv-k
     seen.set(mesText, sigNow());
   }
 
-  function findStreamingTargetMessage(chatEl) {
+    function findStreamingTargetMessage(chatEl) {
     if (!chatEl) return null;
     const ch = chatEl.children;
     if (ch && ch.length) {
