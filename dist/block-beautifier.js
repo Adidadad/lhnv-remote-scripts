@@ -1,5 +1,5 @@
-// LHNV-REMOTE block-beautifier.js 7.11.45
-// Làm Đẹp Khối Lạc Viên v1.9.5 (Sửa lỗi SillyTavern thêm tiền tố custom- vào class & gỡ data-* khiến MVU không tự nâng cấp sang giao diện Đấu La; bỏ giới hạn max-height của .lhnv-upd-b để cuộn tự nhiên; Nâng cấp Làm Đẹp Cập Nhật Biến MVU chuẩn phong cách Đấu La: thanh thu gọn báo số sửa đổi & mục đổi, bảng <analysis> 2 cột làm mờ Giữ nguyên, danh sách JSONPatch đánh số có nhãn màu Đổi thành/Thêm mới/Cộng-Trừ/Xóa/Di chuyển + tự nâng cấp cả regex cũ & mới; chống nháy khi streaming chuẩn SillyTavern — chỉ live-beautify khi có .st-v8-stream-block; siết chặt isReallyGenerating; vá parser tọa độ & đa đơn vị trên cùng dòng/lệch biên/0-based/thiếu tọa độ; + Hỗ trợ tỷ lệ bản đồ đa giai m/km/dặm/khu/tầng/hải lý per ô; Chiến Trường Chiến Thuật: Thẻ đơn vị + Thứ tự hành động + Bản đồ lưới chiến thuật; Tương thích § + vá zero-width/markdown header, đệ quy <zw>/<content>/<story>/<blockquote>, tách khối chung <p>, ghép inline cùng dòng, nhận cột | stage_in, chống kẹt streamingProcessor, hiển thị khối hoàn chỉnh ngay khi đang streaming chống chớp & throttle 45ms/rAF, bỏ qua node phụ cuối #chat như .acu-wrapper, cache clone thẻ & hỗ trợ Tauri Tavern)
+// LHNV-REMOTE block-beautifier.js 7.11.46
+// Làm Đẹp Khối Lạc Viên v1.9.6 (Sửa lỗi SillyTavern thêm tiền tố custom- vào class & gỡ data-* khiến MVU không tự nâng cấp sang giao diện Đấu La; bỏ giới hạn max-height của .lhnv-upd-b để cuộn tự nhiên; Nâng cấp Làm Đẹp Cập Nhật Biến MVU chuẩn phong cách Đấu La: thanh thu gọn báo số sửa đổi & mục đổi, bảng <analysis> 2 cột làm mờ Giữ nguyên, danh sách JSONPatch đánh số có nhãn màu Đổi thành/Thêm mới/Cộng-Trừ/Xóa/Di chuyển + tự nâng cấp cả regex cũ & mới; chống nháy khi streaming chuẩn SillyTavern — chỉ live-beautify khi có .st-v8-stream-block; siết chặt isReallyGenerating; vá parser tọa độ & đa đơn vị trên cùng dòng/lệch biên/0-based/thiếu tọa độ; + Hỗ trợ tỷ lệ bản đồ đa giai m/km/dặm/khu/tầng/hải lý per ô; Chiến Trường Chiến Thuật: Thẻ đơn vị + Thứ tự hành động + Bản đồ lưới chiến thuật; Tương thích § + vá zero-width/markdown header, đệ quy <zw>/<content>/<story>/<blockquote>, tách khối chung <p>, ghép inline cùng dòng, nhận cột | stage_in, chống kẹt streamingProcessor, hiển thị khối hoàn chỉnh ngay khi đang streaming chống chớp & throttle 45ms/rAF, bỏ qua node phụ cuối #chat như .acu-wrapper, cache clone thẻ & hỗ trợ Tauri Tavern)
 // Tự động biến các khối 【...】 (chữ thuần từ CoT mới hoặc thẻ <div style="border-left:..."> cũ)
 // thành thẻ giao diện trực quan trực tiếp trên DOM của .mes_text.
 // Không dùng iframe, không sửa dữ liệu tin nhắn gốc nên Khóa Xúc Xắc d100 và MVU đọc bình thường.
@@ -129,7 +129,7 @@
 .mes_text .lhnv-use-lbl{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#94a3b8;margin-bottom:2px;}
 
 .mes_text .lhnv-bars{display:flex;flex-direction:column;gap:6px;}
-.mes_text .lhnv-bar-row{display:grid;grid-template-columns:minmax(105px,155px) minmax(0,1fr) auto;align-items:center;gap:8px;font-size:12px;}
+.mes_text .lhnv-bar-row{display:grid;grid-template-columns:minmax(120px,230px) minmax(0,1fr) auto;align-items:center;gap:8px;font-size:12px;}
 .mes_text .lhnv-bar-name{color:#cbd5e1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .mes_text .lhnv-bar-track{position:relative;height:9px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;border:1px solid rgba(255,255,255,.07);}
 .mes_text .lhnv-bar-fill{position:absolute;left:0;top:0;bottom:0;border-radius:999px;transition:width .25s ease;}
@@ -215,7 +215,7 @@
 
 @media (max-width:600px){
   .mes_text .lhnv-bich-grid,.mes_text .lhnv-bich-grid-3{grid-template-columns:1fr;}
-  .mes_text .lhnv-bar-row{grid-template-columns:minmax(85px,115px) minmax(0,1fr) auto;gap:6px;}
+  .mes_text .lhnv-bar-row{grid-template-columns:minmax(95px,145px) minmax(0,1fr) auto;gap:6px;}
   .mes_text .lhnv-kv{grid-template-columns:1fr;gap:2px;}
 }
 
