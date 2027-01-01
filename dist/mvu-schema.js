@@ -1,4 +1,4 @@
-// LHNV-REMOTE mvu-schema.js 7.11.51
+// LHNV-REMOTE mvu-schema.js 7.11.52
 // mvu-schema.js — Luân Hồi Lạc Viên · MVU Schema chuẩn hóa (v2.1 — Hardened Zod v4)
 
 let registerMvuSchema;
@@ -556,6 +556,7 @@ const computeDerivedFallback = (lucVi, realLucVi, mainProf, secProfs, bloodlines
   const statFoldMap = new Map(STAT_NAMES.map(s => [normFold(s), s]));
   const scanMagicText = (txt, isActiveSlot, allowMagAtk, baseItemAtk = 0, baseItemDef = 0) => {
     if (!txt) return;
+    const physTxt = String(txt).replace(magAtkRe, ' ').replace(magDefRe, ' ');
     let mm;
     if (allowMagAtk) {
       magAtkRe.lastIndex = 0;
@@ -564,7 +565,7 @@ const computeDerivedFallback = (lucVi, realLucVi, mainProf, secProfs, bloodlines
         if (mv > 0 && !(isActiveSlot && magWepAtk > 0 && mv === magWepAtk)) bonusMagAtk += mv;
       }
       physAtkRe.lastIndex = 0;
-      while ((mm = physAtkRe.exec(txt)) !== null) {
+      while ((mm = physAtkRe.exec(physTxt)) !== null) {
         const pv = Number(mm[1]) || 0;
         if (pv > 0 && !(isActiveSlot && physWepAtk > 0 && pv === physWepAtk) && !(baseItemAtk > 0 && pv === baseItemAtk)) nonWepAtk += pv;
       }
@@ -575,7 +576,7 @@ const computeDerivedFallback = (lucVi, realLucVi, mainProf, secProfs, bloodlines
       if (dv > 0) bonusMagDef += dv;
     }
     physDefRe.lastIndex = 0;
-    while ((mm = physDefRe.exec(txt)) !== null) {
+    while ((mm = physDefRe.exec(physTxt)) !== null) {
       const pdv = Number(mm[1]) || 0;
       if (pdv > 0 && !(baseItemDef > 0 && pdv === baseItemDef)) totalDef += pdv;
     }
@@ -593,24 +594,22 @@ const computeDerivedFallback = (lucVi, realLucVi, mainProf, secProfs, bloodlines
     if (df <= 0) continue;
     if (allowMagAtk) bonusMagAtk += Math.round(parseNumVal(item['Phép thuật ATK']) * df);
     bonusMagDef += Math.round(parseNumVal(item['Phép thuật DEF']) * df);
-    if (typeof item['Hiệu ứng'] === 'string' && item['Hiệu ứng']) {
-      scanAffixStats(item['Hiệu ứng']);
-      scanMagicText(item['Hiệu ứng'], slot === activeSlot, allowMagAtk, baseItemAtk, baseItemDef);
-    }
+    let itemStatHits = 0;
     if (Array.isArray(item['Phụ tố'])) {
       for (const af of item['Phụ tố']) {
         if (isPlainObj(af)) {
           const statStr = String(af['Chỉ số'] || '');
           const descStr = String(af['Mô tả'] || '');
           const got = scanAffixStats(statStr);
-          if (got === 0 && descStr) scanAffixStats(descStr);
+          itemStatHits += got;
+          if (got === 0 && descStr) itemStatHits += scanAffixStats(descStr);
           const beforeMag = bonusMagAtk + bonusMagDef + nonWepAtk + totalDef;
           if (statStr) scanMagicText(statStr, slot === activeSlot, allowMagAtk, baseItemAtk, baseItemDef);
           if ((bonusMagAtk + bonusMagDef + nonWepAtk + totalDef) === beforeMag && descStr) scanMagicText(descStr, slot === activeSlot, allowMagAtk, baseItemAtk, baseItemDef);
         } else {
           const afText = String(af || '');
           if (!afText) continue;
-          scanAffixStats(afText);
+          itemStatHits += scanAffixStats(afText);
           scanMagicText(afText, slot === activeSlot, allowMagAtk, baseItemAtk, baseItemDef);
         }
       }
@@ -619,9 +618,13 @@ const computeDerivedFallback = (lucVi, realLucVi, mainProf, secProfs, bloodlines
       for (const gem of item['Bảo thạch']) {
         const gText = isPlainObj(gem) ? `${gem['Chỉ số'] || ''} ${gem['Hiệu ứng'] || ''} ${gem['Mô tả'] || ''}` : String(gem || '');
         if (!gText) continue;
-        scanAffixStats(gText);
+        itemStatHits += scanAffixStats(gText);
         scanMagicText(gText, slot === activeSlot, allowMagAtk, baseItemAtk, baseItemDef);
       }
+    }
+    if (typeof item['Hiệu ứng'] === 'string' && item['Hiệu ứng']) {
+      if (itemStatHits === 0) scanAffixStats(item['Hiệu ứng']);
+      scanMagicText(item['Hiệu ứng'], slot === activeSlot, allowMagAtk, baseItemAtk, baseItemDef);
     }
   }
   if (isPlainObj(buffs)) {
@@ -706,18 +709,37 @@ const derivedStatsSchema = z.preprocess(
     'Phép thuật DEF': optInt,
   }).prefault({}),
 );
-const finalizeDerived = (d, lucVi, realLucVi, mainProf, secProfs, bloodlines, equip, buffs = null) => {
+const COMBAT_DEBUFF_RE = /(?:(?:giảm|trừ|hạ|suy\s*giảm)\s*(?:\d+%?\s*)?(?:vật\s*lý\s*|phép\s*thuật\s*)?(?:atk|def|sức\s*tấn\s*công|công\s*kích|phòng\s*thủ|công|thủ)|(?:vật\s*lý\s*|phép\s*thuật\s*)?(?:atk|def|sức\s*tấn\s*công|công\s*kích|phòng\s*thủ)\s*[:：]?\s*-\s*\d+|phá\s*giáp|suy\s*yếu|tàn\s*phế|gãy\s*xương)/i;
+const hasActiveCombatDebuff = buffs => {
+  if (!isPlainObj(buffs)) return false;
+  const offBuffRe = /^(?:tắt|vô\s*hiệu|hết\s*hạn|tạm\s*dừng|đã\s*kết\s*thúc|không\s*hiệu\s*lực|inactive|disabled|expired)$/i;
+  const expBuffRe = /^(?:0|hết\s*hạn|đã\s*hết|expired)$/i;
+  for (const b of Object.values(buffs)) {
+    if (!isPlainObj(b)) continue;
+    if (offBuffRe.test(String(b['Trạng thái'] || '').trim())) continue;
+    if (expBuffRe.test(String(b['Thời gian còn lại'] == null ? '' : b['Thời gian còn lại']).trim())) continue;
+    const effTxt = isPlainObj(b['Hiệu ứng']) ? JSON.stringify(b['Hiệu ứng']) : String(b['Hiệu ứng'] || '');
+    const bonusTxt = isPlainObj(b['Cộng thêm thuộc tính']) ? JSON.stringify(b['Cộng thêm thuộc tính']) : String(b['Cộng thêm thuộc tính'] || '');
+    const bonusAlt = isPlainObj(b['Cộng thuộc tính']) ? JSON.stringify(b['Cộng thuộc tính']) : String(b['Cộng thuộc tính'] || '');
+    const blob = [b['Danh xưng'], bonusTxt, bonusAlt, effTxt, b['Mô tả']].filter(Boolean).join(' | ');
+    if (COMBAT_DEBUFF_RE.test(blob)) return true;
+  }
+  return false;
+};
+const finalizeDerived = (d, lucVi, realLucVi, mainProf, secProfs, bloodlines, equip, buffs = null, syncFloor = false) => {
   const canCalc = hasAnyStat(lucVi) || hasAnyStat(realLucVi);
   const allZeroOrNull = !isPlainObj(d) || DERIVED_KEYS.every(k => d[k] === null || d[k] === undefined || Number(d[k]) <= 0);
   if (allZeroOrNull && canCalc) {
     return computeDerivedFallback(lucVi, realLucVi, mainProf, secProfs, bloodlines, equip, buffs);
   }
   const hasNull = isPlainObj(d) && DERIVED_KEYS.some(k => d[k] === null || d[k] === undefined);
-  const fb = (hasNull && canCalc) ? computeDerivedFallback(lucVi, realLucVi, mainProf, secProfs, bloodlines, equip, buffs) : null;
+  const doFloor = Boolean(syncFloor && canCalc && !hasActiveCombatDebuff(buffs));
+  const fb = ((hasNull || doFloor) && canCalc) ? computeDerivedFallback(lucVi, realLucVi, mainProf, secProfs, bloodlines, equip, buffs) : null;
   const out = {};
   for (const k of DERIVED_KEYS) {
     const raw = isPlainObj(d) ? d[k] : null;
-    out[k] = (raw === null || raw === undefined) ? (fb ? fb[k] : 0) : Math.max(0, roundVal(Number(raw) || 0));
+    const val = (raw === null || raw === undefined) ? (fb ? fb[k] : 0) : Math.max(0, roundVal(Number(raw) || 0));
+    out[k] = (doFloor && fb && val < fb[k]) ? fb[k] : val;
   }
   return out;
 };
@@ -1988,7 +2010,7 @@ export const Schema = safeObj(z.object({
   const mcStats = mc['Bảng chỉ số'];
   mcStats['Thuộc tính phái sinh'] = finalizeDerived(
     mcStats['Thuộc tính phái sinh'], mcStats['Lục vi'], mcStats['Lục vi chân thực'],
-    mc['Nghề chính'], mc['Nghề kiêm nhiệm'], mc['Huyết thống'], mc['Trang bị'], mc['Buff đặc tính'],
+    mc['Nghề chính'], mc['Nghề kiêm nhiệm'], mc['Huyết thống'], mc['Trang bị'], mc['Buff đặc tính'], true,
   );
 
   // 2b. Tự đồng bộ Tình trạng = 'Tử vong' cho Nhân vật chính khi HP.Tối đa > 0 && HP.Hiện tại <= 0
