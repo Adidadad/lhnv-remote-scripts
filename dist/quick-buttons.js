@@ -1,4 +1,4 @@
-// LHNV-REMOTE quick-buttons.js 7.11.54
+// LHNV-REMOTE quick-buttons.js 7.11.55
 // =========================================================================
 // Bộ phân tích thư viện thế giới & Khóa Xổ Số Thế Giới (PRNG phần cứng JS)
 // - Hỗ trợ tất cả 10 entry kho thế giới (dù entry kho đặt enabled:false để tiết kiệm ~40K token)
@@ -482,9 +482,26 @@ function lhlvParseWorldEntries(content) {
   }
 
   function openWorldLotteryModal(pools, initialTierInfo) {
-    const doc = (window.parent && window.parent.document) || document;
+    let hostWin = window;
+    try {
+      let cur = window;
+      for (let depth = 0; depth < 8; depth++) {
+        if (cur.SillyTavern && typeof cur.SillyTavern.getContext === 'function') {
+          hostWin = cur;
+          break;
+        }
+        if (!cur.parent || cur.parent === cur) break;
+        cur = cur.parent;
+      }
+      if (hostWin === window && window.parent && window.parent !== window && window.parent.document) {
+        hostWin = window.parent;
+      }
+    } catch {}
+    const doc = (hostWin && hostWin.document) || document;
     const old = doc.getElementById('lhnv-world-lottery-root');
     if (old) old.remove();
+    const oldStyle = doc.getElementById('lhnv-world-lottery-style');
+    if (oldStyle) oldStyle.remove();
 
     const root = doc.createElement('div');
     root.id = 'lhnv-world-lottery-root';
@@ -500,34 +517,66 @@ function lhlvParseWorldEntries(content) {
     const PAGE_SIZE = 60;
     let currentPage = 1;
 
-    const style = `
-      <style>
+    const styleEl = doc.createElement('style');
+    styleEl.id = 'lhnv-world-lottery-style';
+    styleEl.textContent = `
         #lhnv-world-lottery-root {
-          position: fixed; inset: 0; z-index: 2147483000;
-          background: rgba(8, 10, 14, 0.84); backdrop-filter: blur(4px);
-          display: flex; align-items: center; justify-content: center; padding: 14px;
-          font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif; color: #eceff4;
+          position: fixed !important;
+          top: 0 !important;
+          left: 0 !important;
+          right: 0 !important;
+          bottom: 0 !important;
+          width: 100vw !important;
+          max-width: 100vw !important;
+          height: 100vh !important;
+          height: 100dvh !important;
+          max-height: 100dvh !important;
+          margin: 0 !important;
+          box-sizing: border-box !important;
+          overflow: hidden !important;
+          z-index: 2147483560 !important;
+          background: rgba(8, 10, 14, 0.84);
+          backdrop-filter: blur(4px);
+          display: flex !important;
+          align-items: center;
+          justify-content: center;
+          padding: 14px;
+          font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+          color: #eceff4;
         }
+        #lhnv-world-lottery-root, #lhnv-world-lottery-root * { box-sizing: border-box; }
         .lwl-box {
-          width: min(900px, 100%); max-height: 92vh; max-height: 92dvh; display: flex; flex-direction: column;
-          background: #17191f; border: 1px solid #d4a037; border-radius: 10px;
-          box-shadow: 0 18px 50px rgba(0,0,0,0.8); overflow: hidden;
+          width: min(900px, 100%);
+          height: min(860px, 92dvh);
+          max-height: 92dvh;
+          min-height: 0;
+          display: flex;
+          flex-direction: column;
+          background: #17191f;
+          border: 1px solid #d4a037;
+          border-radius: 10px;
+          box-shadow: 0 18px 50px rgba(0,0,0,0.8);
+          overflow: hidden;
         }
         .lwl-head {
           display: flex; justify-content: space-between; align-items: center; gap: 10px;
           padding: 12px 16px; background: linear-gradient(135deg, #221c12, #181a21);
           border-bottom: 1px solid #3c3424;
+          flex-shrink: 0;
+          position: sticky; top: 0; z-index: 5;
         }
+        .lwl-head > div { min-width: 0; flex: 1; }
         .lwl-title { font-size: 16px; font-weight: 700; color: #f1c40f; }
         .lwl-sub { font-size: 11px; color: #9aa4b2; margin-top: 2px; }
         .lwl-close {
           background: #2b2f3a; color: #e5e9f0; border: 1px solid #434a59; border-radius: 6px;
-          padding: 4px 10px; cursor: pointer; font-weight: 700;
+          padding: 5px 10px; cursor: pointer; font-weight: 700; flex-shrink: 0; white-space: nowrap;
         }
         .lwl-close:hover { background: #c0392b; border-color: #e74c3c; color: #fff; }
         .lwl-tiers {
           display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px;
           background: #12141a; border-bottom: 1px solid #282c36;
+          flex-shrink: 0;
         }
         .lwl-tier-btn {
           background: #20242d; color: #b8c0cc; border: 1px solid #343947; border-radius: 6px;
@@ -539,6 +588,7 @@ function lhlvParseWorldEntries(content) {
         .lwl-quick-bar {
           display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
           padding: 12px 16px; background: #1d2028; border-bottom: 1px solid #2d323f;
+          flex-shrink: 0;
         }
         .lwl-btn {
           background: #282d38; color: #e5e9f0; border: 1px solid #404656; border-radius: 6px;
@@ -558,12 +608,18 @@ function lhlvParseWorldEntries(content) {
         .lwl-subbar {
           display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
           padding: 8px 16px 0;
+          flex-shrink: 0;
         }
         .lwl-search {
           flex: 1; min-width: 220px; box-sizing: border-box; background: #101217; color: #fff;
           border: 1px solid #3c4252; border-radius: 6px; padding: 7px 10px; font-size: 12px;
         }
-        .lwl-body { flex: 1; overflow-y: auto; padding: 12px 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 10px; align-content: start; }
+        .lwl-body {
+          flex: 1 1 auto; min-height: 0; overflow-y: auto;
+          -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+          padding: 12px 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr));
+          gap: 10px; align-content: start;
+        }
         .lwl-card {
           background: #20232b; border: 1px solid #343946; border-radius: 8px; padding: 10px 12px;
           cursor: pointer; transition: border-color 0.15s, background 0.15s; display: flex; flex-direction: column; gap: 6px;
@@ -571,19 +627,22 @@ function lhlvParseWorldEntries(content) {
         .lwl-card:hover { border-color: #d4a037; background: #262a34; }
         .lwl-card.selected { border-color: #f1c40f; background: #2b2416; box-shadow: 0 0 0 1px #f1c40f inset; }
         .lwl-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
-        .lwl-card-name { font-size: 13px; font-weight: 700; color: #f8fafc; line-height: 1.3; }
+        .lwl-card-name { font-size: 13px; font-weight: 700; color: #f8fafc; line-height: 1.3; min-width: 0; overflow-wrap: anywhere; }
         .lwl-card-id { font-size: 10px; color: #f1c40f; background: #12141a; padding: 2px 6px; border-radius: 4px; flex-shrink: 0; }
         .lwl-macai { display: inline-block; font-size: 10px; background: #8e44ad; color: #fff; padding: 1px 5px; border-radius: 3px; margin-left: 4px; }
         .lwl-card-entry { font-size: 11px; color: #9aa4b2; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
         .lwl-foot {
           display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
           padding: 10px 16px; background: #12141a; border-top: 1px solid #282c36;
+          flex-shrink: 0;
         }
+        .lwl-foot-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
         .lwl-sel-preview { font-size: 12px; color: #cbd5e1; max-width: 520px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .lwl-custom { display: inline-block; font-size: 10px; background: #16a085; color: #fff; padding: 1px 5px; border-radius: 3px; margin-left: 4px; }
         .lwl-pager {
           display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
           padding: 8px 16px; background: #181b23; border-top: 1px solid #282c36; font-size: 11px; color: #9aa4b2;
+          flex-shrink: 0;
         }
         .lwl-pager-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
         .lwl-page-btn {
@@ -595,27 +654,87 @@ function lhlvParseWorldEntries(content) {
         .lwl-page-btn:disabled { opacity: 0.4; cursor: not-allowed; }
         .lwl-empty { grid-column: 1 / -1; text-align: center; padding: 28px 10px; color: #9aa4b2; font-size: 12px; }
         @media (max-width: 640px) {
-          #lhnv-world-lottery-root { padding: 6px; backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(8, 10, 14, 0.92); }
-          .lwl-box { max-height: 95dvh; border-radius: 8px; }
-          .lwl-head { padding: 9px 10px; }
+          #lhnv-world-lottery-root {
+            padding: 6px !important;
+            align-items: stretch !important;
+            justify-content: stretch !important;
+            backdrop-filter: none;
+            -webkit-backdrop-filter: none;
+            background: rgba(8, 10, 14, 0.92);
+          }
+          .lwl-box {
+            width: 100% !important;
+            height: 100% !important;
+            max-height: 100% !important;
+            min-height: 0 !important;
+            border-radius: 8px;
+          }
+          .lwl-head { padding: 8px 10px; gap: 8px; }
           .lwl-title { font-size: 14px; }
-          .lwl-tiers { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 8px 10px; gap: 5px; }
-          .lwl-tier-btn { flex-shrink: 0; padding: 5px 8px; }
-          .lwl-quick-bar { padding: 8px 10px; gap: 6px; }
+          .lwl-sub {
+            font-size: 10px;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+          }
+          .lwl-close { padding: 5px 9px; font-size: 12px; }
+          .lwl-tiers { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 6px 10px; gap: 5px; }
+          .lwl-tier-btn { flex-shrink: 0; padding: 4px 8px; }
+          .lwl-quick-bar { padding: 6px 10px; gap: 6px; }
           .lwl-btn { padding: 6px 9px; font-size: 11px; }
           .lwl-check { margin-left: 0; width: 100%; }
-          .lwl-subbar { padding: 6px 10px 0; }
-          .lwl-search { min-width: 0; width: 100%; }
-          .lwl-body { grid-template-columns: 1fr; padding: 8px 10px; gap: 8px; }
-          .lwl-pager { padding: 6px 10px; justify-content: center; }
-          .lwl-foot { padding: 8px 10px; flex-direction: column; align-items: stretch; gap: 6px; }
+          .lwl-subbar { padding: 6px 10px 0; gap: 6px; }
+          .lwl-search { min-width: 0; width: 100%; font-size: 12px; padding: 6px 9px; }
+          .lwl-body { grid-template-columns: minmax(0, 1fr); padding: 8px 10px; gap: 8px; }
+          .lwl-pager { padding: 5px 10px; justify-content: center; gap: 5px; }
+          .lwl-foot { padding: 7px 10px; flex-direction: column; align-items: stretch; gap: 6px; }
+          .lwl-foot-actions { width: 100%; }
+          .lwl-foot-actions #lwl-confirm-btn { flex: 1; }
           .lwl-sel-preview { max-width: 100%; white-space: normal; font-size: 11px; }
         }
-      </style>
     `;
+    (doc.head || doc.documentElement).appendChild(styleEl);
+
+    const syncViewport = () => {
+      try {
+        const vv = hostWin.visualViewport;
+        if (vv && vv.height > 0 && vv.width > 0) {
+          root.style.setProperty('top', Math.round(vv.offsetTop) + 'px', 'important');
+          root.style.setProperty('left', Math.round(vv.offsetLeft) + 'px', 'important');
+          root.style.setProperty('right', 'auto', 'important');
+          root.style.setProperty('bottom', 'auto', 'important');
+          root.style.setProperty('width', Math.round(vv.width) + 'px', 'important');
+          root.style.setProperty('height', Math.round(vv.height) + 'px', 'important');
+          root.style.setProperty('max-height', Math.round(vv.height) + 'px', 'important');
+        } else {
+          root.style.setProperty('top', '0px', 'important');
+          root.style.setProperty('left', '0px', 'important');
+          root.style.setProperty('right', '0px', 'important');
+          root.style.setProperty('bottom', '0px', 'important');
+          root.style.setProperty('width', '100vw', 'important');
+          root.style.setProperty('height', '100dvh', 'important');
+          root.style.setProperty('max-height', '100dvh', 'important');
+        }
+      } catch {}
+    };
+    const vvRef = hostWin.visualViewport;
+    if (vvRef) {
+      vvRef.addEventListener('resize', syncViewport);
+      vvRef.addEventListener('scroll', syncViewport);
+    }
+    hostWin.addEventListener('resize', syncViewport);
 
     function close() {
       doc.removeEventListener('keydown', onEsc);
+      try {
+        if (vvRef) {
+          vvRef.removeEventListener('resize', syncViewport);
+          vvRef.removeEventListener('scroll', syncViewport);
+        }
+        hostWin.removeEventListener('resize', syncViewport);
+      } catch {}
+      try { styleEl.remove(); } catch {}
       root.remove();
     }
     function onEsc(e) {
@@ -690,7 +809,7 @@ function lhlvParseWorldEntries(content) {
         `;
       }
 
-      root.innerHTML = style + `
+      root.innerHTML = `
         <div class="lwl-box" role="dialog" aria-modal="true">
           <div class="lwl-head">
             <div>
@@ -716,13 +835,18 @@ function lhlvParseWorldEntries(content) {
           ${pagerHtml}
           <div class="lwl-foot">
             <div class="lwl-sel-preview">${selectedWorld ? 'Chỉ định thủ công: <b style="color:#f1c40f;">' + escHtml(selectedWorld.name) + '</b>' : 'Gợi ý: bấm <b>⚡ Gen Bảng 6 Thế Giới</b> để AI sinh bảng rồi nhấn nút Quay Xổ Số 1/6 ngay trên thẻ.'}</div>
-            <button class="lwl-btn${selectedWorld ? ' primary' : ''}" id="lwl-confirm-btn" ${selectedWorld ? '' : 'disabled style="opacity:0.45;cursor:not-allowed;"'}>🚀 Chỉ Định Thế Giới Đã Chọn</button>
+            <div class="lwl-foot-actions">
+              <button class="lwl-btn" id="lwl-btn-close-bottom">✕ Đóng</button>
+              <button class="lwl-btn${selectedWorld ? ' primary' : ''}" id="lwl-confirm-btn" ${selectedWorld ? '' : 'disabled style="opacity:0.45;cursor:not-allowed;"'}>🚀 Chỉ Định Thế Giới Đã Chọn</button>
+            </div>
           </div>
         </div>
       `;
 
       root.onclick = (e) => { if (e.target === root) close(); };
       root.querySelector('#lwl-btn-close').onclick = close;
+      const closeBottomBtn = root.querySelector('#lwl-btn-close-bottom');
+      if (closeBottomBtn) closeBottomBtn.onclick = close;
 
       root.querySelectorAll('.lwl-tier-btn').forEach((btn) => {
         btn.onclick = () => {
@@ -736,7 +860,7 @@ function lhlvParseWorldEntries(content) {
 
       const notify = (msg, title) => {
         try {
-          const tr = (window.parent && window.parent.toastr) || (typeof toastr !== 'undefined' ? toastr : null);
+          const tr = (hostWin && hostWin.toastr) || (window.parent && window.parent.toastr) || (typeof toastr !== 'undefined' ? toastr : null);
           if (tr && typeof tr.info === 'function') tr.info(msg, title, { timeOut: 3500 });
         } catch {}
       };
@@ -828,6 +952,7 @@ function lhlvParseWorldEntries(content) {
     }
 
     doc.body.appendChild(root);
+    syncViewport();
     renderModal();
   }
 
