@@ -1,4 +1,4 @@
-// LHNV-REMOTE dice-lock.js 7.11.52
+// LHNV-REMOTE dice-lock.js 7.11.53
 // ═══════════════════════════════════════════════════════════════
 // Khóa Xúc Xắc d100 v4 — Luân Hồi Lạc Viên
 // - Gieo 12 viên/kho (P: Người chơi / N: Trung lập & Thế giới / E: Địch) bằng crypto.getRandomValues
@@ -320,15 +320,15 @@ function collectBuffStatBonus(bonusMap, buffMap) {
 
 function resolveBaseline(viGiai, baseFive) {
   const t = String(viGiai || '').normalize('NFC');
-  if (/Nhất\s*Giai|\bG1\b/i.test(t)) return 8;
-  if (/Nhị\s*Giai|\bG2\b/i.test(t)) return 13;
-  if (/Tam\s*Giai|\bG3\b/i.test(t)) return 20;
+  if (/Nhất\s*Giai|\bG1\b/i.test(t)) return 5;
+  if (/Nhị\s*Giai|\bG2\b/i.test(t)) return 10;
+  if (/Tam\s*Giai|\bG3\b/i.test(t)) return 18;
   if (/Tứ\s*Giai|\bG4\b/i.test(t)) return 25;
   if (/Ngũ\s*Giai|Lục\s*Giai|Thất\s*Giai|Bát\s*Giai|Cửu\s*Giai|Bán\s*Thần|Thần|Vương|Đế|Chí\s*Cường|Tuyệt\s*Cường|Vô\s*Thượng|\bG(?:[5-9]|1[0-3])\b/i.test(t)) {
     const sum = FIVE_STATS.reduce((acc, k) => acc + baseFive[k], 0);
     return Math.floor(sum / 5);
   }
-  return 8;
+  return 5;
 }
 
 function parseViGiaiNum(viGiai) {
@@ -606,7 +606,7 @@ function computePlayerLockLine() {
     const lukVal = Number(eff['May mắn']) || 0;
     lastComputedPlayerLuck = lukVal;
     const flashLabel = lukVal < 0 ? '0% (Nguyền)' : lukVal <= 4 ? '1% (≥100)' : lukVal <= 10 ? '10% (≥91)' : lukVal <= 25 ? '25% (≥76)' : lukVal <= 50 ? '45% (≥56)' : lukVal <= 149 ? '75% (≥26)' : '100%';
-    const baseNote = baseline === 8 ? ' (mốc G1=8 · người thường=5)' : '';
+    const baseNote = baseline === 5 ? ' (mốc G1=5 · chuẩn người thường)' : '';
     let out = `[Mod ĐÃ KHÓA từ Bảng Lạc Ấn${baseNote} — AI CẤM tự đổi] ${modParts.join(' | ')} | ${critSegment}${accSegment}${moveSegment} | LUK:${lukVal} (Chớp rương ${flashLabel}) | Trần Mod tổng: ±30 cùng Giai (+10 trần mỗi bậc hơn Giai)`;
     if (Number.isFinite(PLAYER_ROLL_PENALTY) && PLAYER_ROLL_PENALTY !== 0) {
       out += `\n[Chế Độ Độ Khó] Mọi kết quả Roll phe Người chơi / Đồng minh (kho P) áp dụng điều chỉnh ${fmtSigned(PLAYER_ROLL_PENALTY)} (đã đồng bộ Trọng tài).`;
